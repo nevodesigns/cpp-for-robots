@@ -1,122 +1,82 @@
 // C++ for Robots: visual demos with a 2D and a 3D view.
 //
-// A lesson places a demo with a block `::: scene name`. Each scene says which sliders it has,
-// how to draw itself flat (draw2d), and which solid shapes make it up in 3D (build3d); this
-// file draws the 3D shapes itself, with no library: a camera that orbits, perspective, and
-// faces sorted far to near and shaded by the light. Drag to turn the 3D view, scroll to zoom.
+// A lesson places a demo with a block `::: scene name`. Each scene (in scenes.js) has sliders,
+// a flat drawing for the 2D view, and a three.js model for the 3D view: real lighting, soft
+// shadows, and materials that look like metal and rubber. three.js is kept in assets/vendor,
+// so the demos work offline. In 3D: drag to turn, scroll or pinch to zoom, right-drag to pan.
 (function () {
   var SCENES = window.CFR_SCENES = window.CFR_SCENES || {};
-
   function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-  function hexToRgb(h) {
-    h = h.replace("#", "");
-    if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join("");
-    var n = parseInt(h, 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  function shade(hex, k) {
-    var c = hexToRgb(hex);
-    return "rgb(" + c.map(function (v) { return Math.round(Math.min(255, v * k)); }).join(",") + ")";
+  function theme() {
+    return { ink: css("--ink"), dim: css("--dim"), line: css("--line"), accent: css("--accent"), panel: css("--panel"),
+      card: css("--card"), bg: css("--bg"), warn: css("--warn-line"),
+      dark: (document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark" };
   }
 
-  // ---- 3D: shapes become faces, faces are projected and painted far to near ----
-  function boxFaces(p) {
-    var cx = p.c[0], cy = p.c[1], cz = p.c[2], hx = p.s[0] / 2, hy = p.s[1] / 2, hz = p.s[2] / 2;
-    var v = [];
-    for (var i = 0; i < 8; i++) v.push([cx + (i & 1 ? hx : -hx), cy + (i & 2 ? hy : -hy), cz + (i & 4 ? hz : -hz)]);
-    var q = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
-    return q.map(function (f) { return { pts: f.map(function (k) { return v[k]; }), color: p.color }; });
-  }
-  function cylFaces(p) {  // a cylinder along the y axis (a wheel), as a ring of flat faces
-    var n = 16, faces = [], r = p.r, hy = p.len / 2, c = p.c, ring1 = [], ring2 = [];
-    for (var i = 0; i < n; i++) {
-      var a = (i / n) * Math.PI * 2, x = c[0] + r * Math.cos(a), z = c[2] + r * Math.sin(a);
-      ring1.push([x, c[1] - hy, z]); ring2.push([x, c[1] + hy, z]);
-    }
-    for (var j = 0; j < n; j++) {
-      var k = (j + 1) % n;
-      faces.push({ pts: [ring1[j], ring1[k], ring2[k], ring2[j]], color: p.color });
-    }
-    faces.push({ pts: ring1.slice().reverse(), color: p.color });
-    faces.push({ pts: ring2.slice(), color: p.color });
-    return faces;
-  }
+  // ---- the 3D view: one three.js renderer per demo, running only while it is shown ----
+  function View3D(holder, scene) {
+    var T = window.THREE;
+    this.ok = !!(T && T.WebGLRenderer);
+    if (!this.ok) return;
+    var th = theme();
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.outputEncoding = T.sRGBEncoding;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    holder.appendChild(this.renderer.domElement);
+    this.el = this.renderer.domElement;
 
-  function View3D(canvas) {
-    this.cv = canvas; this.yaw = -0.9; this.pitch = 0.55; this.dist = 9; this.target = [3, 0, 0];
-    var self = this, drag = null;
-    canvas.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener("pointermove", function (e) {
-      if (!drag || !self.active) return;
-      self.yaw -= (e.clientX - drag[0]) * 0.008;
-      self.pitch = Math.max(0.08, Math.min(1.45, self.pitch + (e.clientY - drag[1]) * 0.008));
-      drag = [e.clientX, e.clientY]; self.redraw();
-    });
-    canvas.addEventListener("pointerup", function () { drag = null; });
-    canvas.addEventListener("wheel", function (e) {
+    var s = this.scene = new T.Scene();
+    s.background = new T.Color(th.dark ? "#1b1e22" : "#eef0ec");
+    s.fog = new T.Fog(s.background, 14, 34);
+    var hemi = new T.HemisphereLight(th.dark ? 0x9aa6b2 : 0xffffff, th.dark ? 0x22262b : 0xb9b4a8, th.dark ? 0.55 : 0.75);
+    s.add(hemi);
+    var sun = new T.DirectionalLight(0xffffff, th.dark ? 0.9 : 1.05);
+    sun.position.set(4, -6, 9);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -8; sun.shadow.camera.right = 8; sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 30;
+    sun.shadow.bias = -0.0005; sun.shadow.radius = 4;
+    s.add(sun); s.add(sun.target);
+    this.sun = sun;
+
+    var c = scene.camera3d || { position: [2, -5, 3], target: [3, 0, 0.2] };
+    this.camera = new T.PerspectiveCamera(38, 2, 0.05, 100);
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(c.position[0], c.position[1], c.position[2]);
+    this.controls = new T.OrbitControls(this.camera, this.el);
+    this.controls.target.set(c.target[0], c.target[1], c.target[2]);
+    this.controls.enableDamping = true; this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 1.2; this.controls.maxDistance = 20;
+    this.controls.maxPolarAngle = Math.PI * 0.49;   // never below the floor
+    this.controls.update();
+    this.handle = scene.setup3d(T, s, th);
+    this.active = false;
+  }
+  View3D.prototype.size = function (w, h) {
+    if (!this.ok) return;
+    this.renderer.setSize(w, h, false);
+    this.el.style.width = w + "px"; this.el.style.height = h + "px";
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  };
+  View3D.prototype.start = function () {
+    if (!this.ok || this.active) return;
+    this.active = true;
+    var self = this;
+    (function loop() {
       if (!self.active) return;
-      e.preventDefault(); self.dist = Math.max(3, Math.min(30, self.dist * (e.deltaY > 0 ? 1.1 : 0.9))); self.redraw();
-    }, { passive: false });
-  }
-  View3D.prototype.camera = function () {
-    var cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
-    var eye = [this.target[0] + this.dist * cp * cy, this.target[1] + this.dist * cp * sy, this.target[2] + this.dist * sp];
-    var f = [this.target[0] - eye[0], this.target[1] - eye[1], this.target[2] - eye[2]];
-    var fl = Math.hypot(f[0], f[1], f[2]); f = f.map(function (x) { return x / fl; });
-    var r = [f[1], -f[0], 0]; var rl = Math.hypot(r[0], r[1]) || 1; r = r.map(function (x) { return x / rl; });
-    var u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-    return { eye: eye, f: f, r: r, u: u };
+      self.controls.update();
+      self.renderer.render(self.scene, self.camera);
+      requestAnimationFrame(loop);
+    })();
   };
-  View3D.prototype.draw = function (ctx, w, h, prims) {
-    var cam = this.camera(), scale = Math.max(w, h) * 0.9;
-    function proj(p) {
-      var d = [p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]];
-      var z = d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2];
-      var x = d[0] * cam.r[0] + d[1] * cam.r[1] + d[2] * cam.r[2];
-      var y = d[0] * cam.u[0] + d[1] * cam.u[1] + d[2] * cam.u[2];
-      return { x: w / 2 + (x / z) * scale, y: h / 2 - (y / z) * scale, z: z };
-    }
-    var faces = [], lines = [], labels = [], light = [0.4, -0.3, 0.85];
-    prims.forEach(function (p) {
-      if (p.type === "box") faces = faces.concat(boxFaces(p));
-      else if (p.type === "cyl") faces = faces.concat(cylFaces(p));
-      else if (p.type === "line") lines.push(p);
-      else if (p.type === "label") labels.push(p);
-    });
-    // ground lines first: they are always behind the solids standing on them
-    lines.forEach(function (l) {
-      var a = proj(l.a), b = proj(l.b);
-      if (a.z <= 0.1 || b.z <= 0.1) return;
-      ctx.strokeStyle = l.color; ctx.lineWidth = l.width || 1;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    });
-    var drawn = [];
-    faces.forEach(function (f) {
-      var pts = f.pts.map(proj);
-      if (pts.some(function (p) { return p.z <= 0.1; })) return;
-      // the face's normal, for the light and for hiding faces that look away
-      var a = f.pts[0], b = f.pts[1], c = f.pts[2];
-      var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      var n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      var nl = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(function (x) { return x / nl; });
-      var lit = Math.abs(n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
-      var depth = pts.reduce(function (s, p) { return s + p.z; }, 0) / pts.length;
-      drawn.push({ pts: pts, depth: depth, colour: shade(f.color, 0.55 + 0.5 * lit) });
-    });
-    drawn.sort(function (p, q) { return q.depth - p.depth; });
-    drawn.forEach(function (d) {
-      ctx.fillStyle = d.colour; ctx.strokeStyle = "rgba(0,0,0,0.12)"; ctx.lineWidth = 1;
-      ctx.beginPath(); d.pts.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    });
-    ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-    labels.forEach(function (l) {
-      var p = proj(l.at); if (p.z <= 0.1) return;
-      ctx.fillStyle = l.color || css("--dim"); ctx.fillText(l.text, p.x, p.y);
-    });
-  };
+  View3D.prototype.stop = function () { this.active = false; };
 
-  // ---- a scene on the page ----
+  // ---- a demo on the page ----
   function mount(el) {
     var name = el.getAttribute("data-scene"), scene = SCENES[name];
     if (!scene) { el.textContent = "(scene " + name + " not found)"; return; }
@@ -131,27 +91,37 @@
     var b2 = document.createElement("button"), b3 = document.createElement("button");
     b2.type = b3.type = "button"; b2.textContent = "2D"; b3.textContent = "3D"; b2.className = "on";
     sw.appendChild(b2); sw.appendChild(b3); bar.appendChild(sw); el.appendChild(bar);
-    var cv = document.createElement("canvas"); el.appendChild(cv);
+    var stage = document.createElement("div"); stage.className = "stage"; el.appendChild(stage);
+    var cv = document.createElement("canvas"); stage.appendChild(cv);
     var hint = document.createElement("p"); hint.className = "shint"; el.appendChild(hint);
     var ctrl = document.createElement("div"); ctrl.className = "sctrl"; el.appendChild(ctrl);
     var read = document.createElement("p"); read.className = "sread"; el.appendChild(read);
+    var ctx = cv.getContext("2d"), mode = "2d", view3 = null;
 
-    var view3 = new View3D(cv), mode = "2d";
-    if (scene.camera) { for (var k in scene.camera) view3[k] = scene.camera[k]; }
-    var ctx = cv.getContext("2d");
-
+    function dims() { var w = stage.clientWidth; return [w, Math.round(w * (scene.aspect || 0.42))]; }
     function redraw() {
-      var r = window.devicePixelRatio || 1, w = cv.clientWidth, h = Math.round(w * (scene.aspect || 0.42));
-      if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.height = h + "px"; }
-      ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, w, h);
-      var theme = { ink: css("--ink"), dim: css("--dim"), line: css("--line"), accent: css("--accent"), panel: css("--panel"), warn: css("--warn-line") };
-      if (mode === "2d") scene.draw2d(ctx, w, h, state, theme);
-      else view3.draw(ctx, w, h, scene.build3d(state, theme));
+      var d = dims(), w = d[0], h = d[1], th = theme();
+      if (mode === "2d") {
+        var r = window.devicePixelRatio || 1;
+        if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+        cv.style.width = w + "px"; cv.style.height = h + "px";
+        ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, w, h);
+        scene.draw2d(ctx, w, h, state, th);
+      } else if (view3 && view3.ok) {
+        view3.size(w, h);
+        scene.update3d(view3.handle, state, window.THREE);
+      }
       read.innerHTML = scene.readout(state);
-      hint.textContent = mode === "3d" ? "Drag to turn the view, scroll to zoom." : "";
     }
-    view3.redraw = redraw;
-    function setMode(m) { mode = m; view3.active = m === "3d"; b2.className = m === "2d" ? "on" : ""; b3.className = m === "3d" ? "on" : ""; cv.style.cursor = m === "3d" ? "grab" : "default"; redraw(); }
+    function setMode(m) {
+      mode = m;
+      b2.className = m === "2d" ? "on" : ""; b3.className = m === "3d" ? "on" : "";
+      if (m === "3d" && !view3) view3 = new View3D(stage, scene);
+      cv.style.display = m === "2d" ? "block" : "none";
+      if (view3 && view3.ok) { view3.el.style.display = m === "3d" ? "block" : "none"; if (m === "3d") view3.start(); else view3.stop(); }
+      hint.textContent = m === "3d" ? (view3 && view3.ok ? "Drag to turn the view. Scroll to zoom. Right-drag to move it sideways." : "This browser cannot show 3D here; the 2D view shows the same thing.") : "";
+      redraw();
+    }
     b2.addEventListener("click", function () { setMode("2d"); });
     b3.addEventListener("click", function () { setMode("3d"); });
 
@@ -166,7 +136,7 @@
       var play = document.createElement("button"); play.type = "button"; play.className = "play"; play.textContent = "Play";
       ctrl.appendChild(play);
       play.addEventListener("click", function () {
-        var start = null, dur = 1600;
+        var start = null, dur = scene.duration ? scene.duration(state) : 1600;
         function step(ts) { if (start === null) start = ts; state.t = Math.min(1, (ts - start) / dur); redraw(); if (state.t < 1) requestAnimationFrame(step); }
         state.t = 0; requestAnimationFrame(step);
       });

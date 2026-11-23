@@ -315,11 +315,14 @@ def frame(title, desc, up, body, wide=False, active=""):
 %s
 <footer class="foot"><div class="in"><span>C++ for Robots. Free and open source.</span><span>Your progress stays in this browser.</span></div></footer>
 <script src="%sassets/site.js"></script>
+<script src="%sassets/vendor/three.min.js"></script>
+<script src="%sassets/vendor/OrbitControls.js"></script>
+<script src="%sassets/vendor/RoundedBoxGeometry.js"></script>
 <script src="%sassets/viz.js"></script>
 <script src="%sassets/scenes.js"></script>
 </body>
 </html>
-""" % (esc(title), esc(desc), up, up, up, MARK, nav, body, up, up, up)
+""" % (esc(title), esc(desc), up, up, up, MARK, nav, body, up, up, up, up, up, up)
 
 
 def lesson_page(spec, part, les, prev_les, next_les):
@@ -405,7 +408,11 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(os.path.join(OUT, "assets"))
     for name in os.listdir(ASSETS):
-        shutil.copy(os.path.join(ASSETS, name), os.path.join(OUT, "assets", name))
+        src = os.path.join(ASSETS, name)
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(OUT, "assets", name))
+        else:
+            shutil.copy(src, os.path.join(OUT, "assets", name))
     written = [(p, l) for p in spec["parts"] for l in p["lessons"] if l["written"]]
     for k, (p, l) in enumerate(written):
         prev_les = written[k - 1][1] if k > 0 else None
