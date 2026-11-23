@@ -1,0 +1,304 @@
+{
+ "parts": [
+  {
+   "number": "1",
+   "title": "Your first programs",
+   "dir": "part-1",
+   "blurb": "Everything a first program needs. Nothing to install: every example runs in the page.",
+   "lessons": [
+    {
+     "id": "1.1",
+     "title": "What a program is",
+     "robot": "A robot only does what it is told, in order",
+     "file": "01-what-a-program-is"
+    },
+    {
+     "id": "1.2",
+     "title": "Your first program",
+     "robot": "Make the robot report that it is ready",
+     "file": "02-your-first-program"
+    },
+    {
+     "id": "1.3",
+     "title": "Variables",
+     "robot": "What the robot remembers: its battery voltage, its speed",
+     "file": "03-variables"
+    },
+    {
+     "id": "1.4",
+     "title": "Types",
+     "robot": "Why a wheel count is a whole number and a voltage is not",
+     "file": "04-types"
+    },
+    {
+     "id": "1.5",
+     "title": "Arithmetic",
+     "robot": "Turning wheel turns into metres travelled",
+     "file": "05-arithmetic"
+    },
+    {
+     "id": "1.6",
+     "title": "Reading input",
+     "robot": "Taking a target distance from the operator",
+     "file": "06-reading-input"
+    },
+    {
+     "id": "1.7",
+     "title": "Decisions",
+     "robot": "Stop when an obstacle is too close",
+     "file": "07-decisions"
+    },
+    {
+     "id": "1.8",
+     "title": "Loops",
+     "robot": "Doing the same check fifty times a second",
+     "file": "08-loops"
+    },
+    {
+     "id": "1.9",
+     "title": "Functions",
+     "robot": "One place that turns a wheel speed into a robot speed",
+     "file": "09-functions"
+    },
+    {
+     "id": "1.10",
+     "title": "Errors you will see",
+     "robot": "Reading what the compiler is telling you",
+     "file": "10-errors-you-will-see"
+    }
+   ]
+  },
+  {
+   "number": "2",
+   "title": "Organising data",
+   "dir": "part-2",
+   "blurb": "Lists of readings, text from an operator, data that belongs together, and a program in several files.",
+   "lessons": [
+    {
+     "id": "2.1",
+     "title": "Arrays and std::vector",
+     "robot": "A lidar scan: 360 distances, one per degree",
+     "file": "01-arrays-and-std-vector"
+    },
+    {
+     "id": "2.2",
+     "title": "Strings",
+     "robot": "A command from the operator arrives as text: \"MOVE 1.5\"",
+     "file": "02-strings"
+    },
+    {
+     "id": "2.3",
+     "title": "Structs",
+     "robot": "A pose: x, y and heading kept together",
+     "file": "03-structs"
+    },
+    {
+     "id": "2.4",
+     "title": "Enums and state",
+     "robot": "A robot is idle, driving or stopped, never two at once",
+     "file": "04-enums-and-state"
+    },
+    {
+     "id": "2.5",
+     "title": "References and const",
+     "robot": "Passing a big scan to a function without copying it",
+     "file": "05-references-and-const"
+    },
+    {
+     "id": "2.6",
+     "title": "Splitting a program into files",
+     "robot": "A motor module and a sensor module",
+     "file": "06-splitting-a-program-into-files"
+    },
+    {
+     "id": "2.7",
+     "title": "Building with CMake",
+     "robot": "One command that builds the whole robot program",
+     "file": "07-building-with-cmake"
+    }
+   ]
+  },
+  {
+   "number": "3",
+   "title": "Classes",
+   "dir": "part-3",
+   "blurb": "Types of your own that keep their rules: a motor that cannot be given a negative limit.",
+   "lessons": [
+    {
+     "id": "3.1",
+     "title": "Classes and objects",
+     "robot": "A Motor that keeps its own speed and limits",
+     "file": "01-classes-and-objects"
+    },
+    {
+     "id": "3.2",
+     "title": "Constructors and invariants",
+     "robot": "A motor that can never be created with a negative limit",
+     "file": "02-constructors-and-invariants"
+    },
+    {
+     "id": "3.3",
+     "title": "Operators",
+     "robot": "Adding two 2D vectors as naturally as two numbers",
+     "file": "03-operators"
+    },
+    {
+     "id": "3.4",
+     "title": "Composition",
+     "robot": "A robot made of two motors and a sensor",
+     "file": "04-composition"
+    },
+    {
+     "id": "3.5",
+     "title": "Interfaces and virtual functions",
+     "robot": "Any kind of distance sensor behind one interface",
+     "file": "05-interfaces-and-virtual-functions"
+    }
+   ]
+  },
+  {
+   "number": "4",
+   "title": "Memory and resources",
+   "dir": "part-4",
+   "blurb": "Where data lives, who owns it, and how a resource is always given back.",
+   "lessons": [
+    {
+     "id": "4.1",
+     "title": "The stack and the heap",
+     "robot": "Where the robot's data actually lives",
+     "file": "01-the-stack-and-the-heap"
+    },
+    {
+     "id": "4.2",
+     "title": "Pointers",
+     "robot": "Pointing at a sensor that may not be connected",
+     "file": "02-pointers"
+    },
+    {
+     "id": "4.3",
+     "title": "RAII",
+     "robot": "A serial port that always closes, even on an error",
+     "file": "03-raii"
+    },
+    {
+     "id": "4.4",
+     "title": "unique_ptr and shared_ptr",
+     "robot": "Who owns the camera driver",
+     "file": "04-unique-ptr-and-shared-ptr"
+    },
+    {
+     "id": "4.5",
+     "title": "Moving instead of copying",
+     "robot": "Handing a camera frame on without copying a megabyte",
+     "file": "05-moving-instead-of-copying"
+    }
+   ]
+  },
+  {
+   "number": "5",
+   "title": "The standard library",
+   "dir": "part-5",
+   "blurb": "The tools that come with C++: containers, algorithms, time, files and templates.",
+   "lessons": [
+    {
+     "id": "5.1",
+     "title": "Containers",
+     "robot": "Keeping the last 100 readings",
+     "file": "01-containers"
+    },
+    {
+     "id": "5.2",
+     "title": "Algorithms",
+     "robot": "The median of a noisy sensor",
+     "file": "02-algorithms"
+    },
+    {
+     "id": "5.3",
+     "title": "Lambdas",
+     "robot": "Filtering a scan with a rule written in one line",
+     "file": "03-lambdas"
+    },
+    {
+     "id": "5.4",
+     "title": "std::optional and errors",
+     "robot": "A reading that may not have arrived",
+     "file": "04-std-optional-and-errors"
+    },
+    {
+     "id": "5.5",
+     "title": "Time with std::chrono",
+     "robot": "Running a loop at exactly 100 times a second",
+     "file": "05-time-with-std-chrono"
+    },
+    {
+     "id": "5.6",
+     "title": "Files",
+     "robot": "Logging a run so it can be replayed",
+     "file": "06-files"
+    },
+    {
+     "id": "5.7",
+     "title": "Templates",
+     "robot": "One filter for any kind of reading",
+     "file": "07-templates"
+    }
+   ]
+  },
+  {
+   "number": "6",
+   "title": "Programs that run for real",
+   "dir": "part-6",
+   "blurb": "Tests, fakes, threads and hardware, ending in one small robot program.",
+   "lessons": [
+    {
+     "id": "6.1",
+     "title": "Testing",
+     "robot": "Proving the speed limiter works before it drives anything",
+     "file": "01-testing"
+    },
+    {
+     "id": "6.2",
+     "title": "Fakes",
+     "robot": "Testing motor code with no motor attached",
+     "file": "02-fakes"
+    },
+    {
+     "id": "6.3",
+     "title": "Threads",
+     "robot": "A sensor read on its own thread while control runs",
+     "file": "03-threads"
+    },
+    {
+     "id": "6.4",
+     "title": "Sharing data safely",
+     "robot": "Two threads and one latest reading",
+     "file": "04-sharing-data-safely"
+    },
+    {
+     "id": "6.5",
+     "title": "Talking to hardware",
+     "robot": "Bytes over a serial port, framed and checked",
+     "file": "05-talking-to-hardware"
+    },
+    {
+     "id": "6.6",
+     "title": "Project: a robot controller",
+     "robot": "Everything so far, in one small robot program",
+     "file": "06-project-a-robot-controller"
+    }
+   ]
+  }
+ ],
+ "later": [
+  "The maths of position and rotation",
+  "How an arm moves: kinematics",
+  "Control loops: PID",
+  "Sensors and filtering",
+  "Knowing where the robot is: estimation",
+  "Planning a path",
+  "Driving a wheeled robot",
+  "Robot arms",
+  "Legged robots",
+  "Robots that learn"
+ ]
+}
