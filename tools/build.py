@@ -24,6 +24,10 @@ A lesson is course/<part>/<lesson>.md: a header of `key: value` lines, a line
     :::
 
     ::: note / ::: warn  a box for an aside or a common mistake
+
+    ::: scene drive      a visual demo from tools/assets/scenes.js, with a 2D and a
+    speed: 0.5           3D view; the lines set its sliders' starting values
+    :::
 """
 import html
 import json
@@ -189,6 +193,17 @@ def render(md, page):
                 if sol:
                     out.append('<details class="solution"><summary>Show the solution</summary>' + render("\n".join(sol), page) + "</details>")
                 out.append("</section>")
+            elif kind == "scene":
+                name = head.split()[1] if len(head.split()) > 1 else ""
+                params = {}
+                for ln in body:
+                    if ":" in ln:
+                        k, _, v = ln.partition(":")
+                        try:
+                            params[k.strip()] = float(v)
+                        except ValueError:
+                            pass
+                out.append('<div class="scene" data-scene="%s" data-params="%s"></div>' % (esc(name), esc(json.dumps(params))))
             elif kind in ("note", "warn"):
                 title = head[len(kind):].strip()
                 out.append('<aside class="%s">%s%s</aside>' % (kind, ("<p class=\"atitle\">%s</p>" % inline(title)) if title else "", render("\n".join(body), page)))
@@ -300,9 +315,11 @@ def frame(title, desc, up, body, wide=False, active=""):
 %s
 <footer class="foot"><div class="in"><span>C++ for Robots. Free and open source.</span><span>Your progress stays in this browser.</span></div></footer>
 <script src="%sassets/site.js"></script>
+<script src="%sassets/viz.js"></script>
+<script src="%sassets/scenes.js"></script>
 </body>
 </html>
-""" % (esc(title), esc(desc), up, up, up, MARK, nav, body, up)
+""" % (esc(title), esc(desc), up, up, up, MARK, nav, body, up, up, up)
 
 
 def lesson_page(spec, part, les, prev_les, next_les):

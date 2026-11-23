@@ -119,6 +119,7 @@ Planned after Part 6 is written and checked, in this order: the maths of positio
 - Light by default, dark if the reader prefers it.
 - Progress is kept in the reader's browser. No accounts.
 - Runnable examples use the public Compiler Explorer service to compile and run, and show the recorded output when it cannot be reached.
+- Visual demos, wherever a picture teaches better than words: a robot driving, an arm reaching, a sensor scanning, a loop correcting. Every demo has a **2D** view (flat and exact, for reading values off) and a **3D** view the reader can turn with the mouse and zoom (to see the robot as it really is), with a switch between them, sliders for the numbers that matter, and a Play button where something moves. The 3D drawing is a few hundred lines of our own code, so the site needs no library and works offline. Each demo shows the same formula the lesson's C++ computes, so the picture and the code always agree.
 
 ## Order of work
 

@@ -124,6 +124,13 @@ Driven 4 m
 
 `*` means multiply. The value of `distance` is worked out once, when that line runs, from whatever `speed` and `seconds` hold at that moment. If `speed` changes later, `distance` does not change by itself: it keeps the value it was given until something puts a new one in. The program does exactly what it is told, in order, as always.
 
+Here is the same calculation as a picture. Set the speed and the time, press Play, and watch the robot cover `speed * seconds` metres. Switch to 3D and drag to look at it from any side.
+
+::: scene drive
+speed: 0.5
+time: 8
+:::
+
 Notice the output says `4`, not `4.0`. When a `double` holds a whole number, `std::cout` prints it without a decimal point. The value is still a `double`.
 
 ## Names that explain themselves
