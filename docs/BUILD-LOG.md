@@ -104,3 +104,11 @@ Its demo, `lidar`, is a robot in the lesson 1.5 room with two crates and a pilla
 Lesson 2.2 teaches `std::string` (joining, `size`, indexing, comparing, and why two quoted texts cannot be added), `find` and `std::string::npos`, `substr`, `std::stod`, `std::stoi` and `std::to_string`, `std::istringstream` (reading a string with `>>` exactly as from `std::cin`) and `std::ostringstream`, upper case with `std::toupper` and the right casts, escape sequences, and a command interpreter for `MOVE`, `TURN` and `STOP` that rejects bad lines clearly. 6 runnable examples, all checked (82 across the course).
 
 Its demo, `commands`, runs six command lines. The 2D view draws the current line as character boxes with their indexes, the space that `find(' ')` found, the two `substr` pieces, and below them the room with the path driven so far; the 3D view drives the robot through the commands with the current one written on a board floating above it.
+
+## 28 November 2026: lesson 2.3, structs
+
+Lesson 2.3 teaches `struct` through a robot's pose: members with default values (and why they need them), making one with braces, functions that take and return a `Pose` (`move_forward`, the formula of mobile robotics, and `turn`), copies, structs inside structs and a `std::vector<Point>` route, why `==` does not compile for a struct you defined (lesson 3.3 will teach it), and the missing semicolon after a struct. 4 runnable examples and 2 that must not compile, all checked (88 across the course).
+
+Its demo, `pose`, has sliders for the pose's x, y and heading and a distance; it draws the robot at the pose and a see-through robot where `move_forward(p, d)` puts it, with the cos and sin parts of the move on the floor.
+
+Caught on the way: the "drive a square" task's solution guessed at the leftover rounding; running it gives `(-3.07028e-15, 3.33067e-15)`, which the solution now quotes.

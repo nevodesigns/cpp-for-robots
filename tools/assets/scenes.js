@@ -761,5 +761,64 @@
     }
   };
 
+  // ---- lesson 2.3: a Pose struct, and where move_forward(p, d) puts the robot ----
+  function poseAfter(s) {
+    var h = s.heading * Math.PI / 180;
+    return { x: s.x + Math.cos(h) * s.d, y: s.y + Math.sin(h) * s.d, h: h };
+  }
+  function fmt(v) { return String(+v.toFixed(3)); }
+  S.pose = {
+    title: "A Pose, and move_forward",
+    aspect: 0.62,
+    camera3d: { position: [2.2, -3.6, 5.0], target: [3, 2.3, 0] },
+    controls: [
+      { key: "x", label: "p.x", min: 0.5, max: 5.5, step: 0.1, value: 1.5, unit: "m", digits: 1 },
+      { key: "y", label: "p.y", min: 0.5, max: 4.5, step: 0.1, value: 1.5, unit: "m", digits: 1 },
+      { key: "heading", label: "heading", min: -180, max: 180, step: 5, value: 30, unit: "deg" },
+      { key: "d", label: "distance d", min: 0, max: 3, step: 0.1, value: 1.5, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var q = poseAfter(s);
+      return "Pose p{" + fmt(s.x) + ", " + fmt(s.y) + ", " + fmt(q.h) + "} &nbsp; (heading " + s.heading + "&deg;)<br>" +
+        "move_forward(p, " + fmt(s.d) + ") = <b>Pose{" + fmt(q.x) + ", " + fmt(q.y) + ", " + fmt(q.h) + "}</b>" +
+        " &nbsp; x changes by cos(h)&times;d = " + fmt(q.x - s.x) + ", y by sin(h)&times;d = " + fmt(q.y - s.y);
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y, q = poseAfter(s);
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = th.dim; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(X(s.x), Y(s.y)); ctx.lineTo(X(q.x), Y(s.y)); ctx.lineTo(X(q.x), Y(q.y)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      if (Math.abs(q.x - s.x) > 0.15) ctx.fillText("cos(h)·d", (X(s.x) + X(q.x)) / 2, Y(s.y) + (q.y >= s.y ? 15 : -7));
+      if (Math.abs(q.y - s.y) > 0.15) { ctx.textAlign = q.x >= s.x ? "left" : "right"; ctx.fillText("sin(h)·d", X(q.x) + (q.x >= s.x ? 6 : -6), (Y(s.y) + Y(q.y)) / 2); }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(s.x), Y(s.y)); ctx.lineTo(X(q.x), Y(q.y)); ctx.stroke();
+      var r = Math.max(9, R.u * 0.2);
+      ctx.globalAlpha = 0.4; drawRoverTop(ctx, X(q.x), Y(q.y), q.h, r, th); ctx.globalAlpha = 1;
+      drawRoverTop(ctx, X(s.x), Y(s.y), q.h, r, th);
+      ctx.fillStyle = th.ink; ctx.textAlign = "center"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      ctx.fillText("p", X(s.x), Y(s.y) - r - 8); ctx.fillText("move_forward(p, d)", X(q.x), Y(q.y) - r - 8);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var leg = new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0x6f6a61, roughness: 0.8 });
+      var acc = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 });
+      var lx = floorBar(T, leg, 0.03), ly = floorBar(T, leg, 0.03), path = floorBar(T, acc, 0.06);
+      scene.add(lx); scene.add(ly); scene.add(path);
+      var rover = makeRover(T, th.accent), ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (m) {   // the pose move_forward returns, drawn as a see-through robot
+        if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; }
+        m.castShadow = false;
+      });
+      scene.add(rover.group); scene.add(ghost.group);
+      return { rover: rover, ghost: ghost, lx: lx, ly: ly, path: path };
+    },
+    update3d: function (h, s) {
+      var q = poseAfter(s);
+      h.rover.group.position.set(s.x, s.y, 0); h.rover.group.rotation.z = q.h;
+      h.ghost.group.position.set(q.x, q.y, 0.001); h.ghost.group.rotation.z = q.h;
+      h.ghost.group.visible = s.d > 0.05;
+      h.lx.setEnds(s.x, s.y, q.x, s.y, 0.003); h.ly.setEnds(q.x, s.y, q.x, q.y, 0.003); h.path.setEnds(s.x, s.y, q.x, q.y, 0.004);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
