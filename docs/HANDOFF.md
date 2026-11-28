@@ -39,7 +39,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3: 3.1 written. Next: 3.2 Constructors and invariants. Then Parts 4 to 6 as `PLAN.md` lists, then the robotics parts.
-- Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). 3.2 must make an object start with its invariants true, such as a positive motor limit (3.1). 3.3 must teach `==` and `<<` for your own types (2.3, 2.4). Part 4 must come back to how long things live (2.5's dangling reference). Part 5 must show catching the errors that `at` and `std::stod` throw (2.1, 2.2). Add any new one here.
-- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4) and `ramp` (3.1).
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3: 3.1 and 3.2 written. Next: 3.3 Operators. Then Parts 4 to 6 as `PLAN.md` lists, then the robotics parts.
+- Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). 3.3 must teach `==` and `<<` for your own types (2.3, 2.4). Part 4 must come back to how long things live (2.5's dangling reference). Part 5 must show catching the errors that `at`, `std::stod` and a constructor's `throw` raise (2.1, 2.2, 3.2). Add any new one here.
+- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4), `ramp` (3.1) and `heading` (3.2).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

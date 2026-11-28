@@ -979,5 +979,70 @@
     }
   };
 
+  // ---- lesson 3.2: a Heading class keeps its angle in (-180, 180], however far you turn ----
+  function hdNorm(d) { while (d > 180) d -= 360; while (d <= -180) d += 360; return d; }
+  function compassTexture(T, th) {   // a compass rose painted on the floor: 0 along +x, angles anticlockwise
+    var n = 1024, c = document.createElement("canvas"); c.width = c.height = n;
+    var x = c.getContext("2d"), m = n / 2;
+    x.fillStyle = th.dark ? "#2a2f35" : "#f4f2ec"; x.beginPath(); x.arc(m, m, m - 4, 0, 7); x.fill();
+    x.strokeStyle = th.dark ? "#59606a" : "#b7b2a6"; x.lineWidth = 6; x.stroke();
+    x.fillStyle = th.dark ? "#aeb4bc" : "#5f5b53"; x.textAlign = "center"; x.textBaseline = "middle";
+    for (var a = -170; a <= 180; a += 10) {
+      var r = a * Math.PI / 180, big = a % 90 === 0, r0 = m - (big ? 90 : a % 30 === 0 ? 60 : 36);
+      x.strokeStyle = x.fillStyle; x.lineWidth = big ? 8 : 4;
+      x.beginPath(); x.moveTo(m + Math.cos(r) * r0, m - Math.sin(r) * r0); x.lineTo(m + Math.cos(r) * (m - 14), m - Math.sin(r) * (m - 14)); x.stroke();
+      if (a % 30 === 0) { x.font = "600 " + (big ? 54 : 40) + "px system-ui, sans-serif"; x.fillText(String(a), m + Math.cos(r) * (m - 150), m - Math.sin(r) * (m - 150)); }
+    }
+    var tex = new T.CanvasTexture(c); tex.anisotropy = 8; tex.encoding = T.sRGBEncoding;
+    return tex;
+  }
+  S.heading = {
+    title: "A heading that stays in range",
+    aspect: 0.56,
+    camera3d: { position: [0.9, -2.6, 2.4], target: [0, 0, 0.1] },
+    zoom: [0.8, 12],
+    controls: [{ key: "raw", label: "angle given", min: -720, max: 720, step: 15, value: 450, unit: "deg" }],
+    readout: function (s) {
+      return "Heading h(" + s.raw + ".0); &nbsp; h.degrees() = <b>" + hdNorm(s.raw) + "</b> &nbsp; (" + s.raw + " is " +
+        (Math.round((s.raw - hdNorm(s.raw)) / 360)) + " full turns from " + hdNorm(s.raw) + ")";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var cx = w * 0.32, cy = h * 0.5, R = Math.min(h * 0.42, w * 0.28), norm = hdNorm(s.raw);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      [0, 90, 180, -90].forEach(function (a) { var r = a * Math.PI / 180; ctx.fillText(String(a), cx + Math.cos(r) * (R + 16), cy - Math.sin(r) * (R + 16) + 4); });
+      // the raw angle as a spiral: each full turn moves outwards a little
+      var turns = s.raw / 360, steps = Math.max(2, Math.ceil(Math.abs(s.raw) / 3));
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 2; ctx.beginPath();
+      for (var i = 0; i <= steps; i++) {
+        var a = s.raw * i / steps * Math.PI / 180, r = R * (0.25 + 0.17 * Math.abs(turns) * i / steps);
+        if (i === 0) ctx.moveTo(cx + Math.cos(a) * r, cy - Math.sin(a) * r); else ctx.lineTo(cx + Math.cos(a) * r, cy - Math.sin(a) * r);
+      }
+      ctx.stroke();
+      var n = norm * Math.PI / 180;
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(n) * R * 0.95, cy - Math.sin(n) * R * 0.95); ctx.stroke();
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
+      var x0 = w * 0.64; ctx.textAlign = "left";
+      ctx.fillStyle = th.dim; ctx.font = "13px ui-monospace, Menlo, monospace"; ctx.fillText("angle given", x0, cy - 40); ctx.fillText("h.degrees()", x0, cy + 22);
+      ctx.fillStyle = th.ink; ctx.font = "600 28px ui-monospace, Menlo, monospace"; ctx.fillText(String(s.raw), x0, cy - 10);
+      ctx.fillStyle = th.accent; ctx.fillText(String(norm), x0, cy + 54);
+      ctx.fillStyle = th.dim; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillText("grey: the turns given", x0, cy + 92); ctx.fillText("green: the direction kept", x0, cy + 110);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var rose = new T.Mesh(new T.CircleGeometry(1.3, 96), new T.MeshStandardMaterial({ map: compassTexture(T, th), roughness: 0.95 }));
+      rose.receiveShadow = true; rose.position.z = 0.001; scene.add(rose);
+      var needle = floorBar(T, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 0.04); scene.add(needle);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { rover: rover, needle: needle };
+    },
+    update3d: function (h, s) {
+      var a = hdNorm(s.raw) * Math.PI / 180;
+      h.rover.group.rotation.z = a;
+      h.needle.setEnds(0, 0, Math.cos(a) * 1.2, Math.sin(a) * 1.2, 0.003);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

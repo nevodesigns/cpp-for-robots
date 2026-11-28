@@ -144,3 +144,9 @@ Part 2 (7 lessons) is complete. Next is Part 3, Classes.
 Part 3 starts. Lesson 3.1 teaches classes through a `Motor`: why a struct cannot protect a speed limit, member functions, `public` and `private` (and the "is private within this context" error), objects each with their own data, encapsulation, `const` member functions (and the "discards qualifiers" error), a motor that ramps towards its target with an acceleration limit, struct against class and the word invariant, and member functions defined in a source file with `Motor::` (built with the multi-file checker). 3 runnable examples, 1 that must not compile and 1 build, all checked (109 across the course).
 
 Its demo, `ramp`, runs the lesson's `Motor::update` tick by tick with sliders for the target and the acceleration limit. The 2D view is a graph of speed against time, with the target dashed, above a track with the robot; the 3D view drives the robot along the track at that speed, with the camera following it.
+
+## 28 November 2026: lesson 3.2, constructors and invariants
+
+Lesson 3.2 keeps lesson 3.1's promise that an object starts with its invariants true. It teaches constructors and the member initialiser list, why a class with a constructor has no default one (and default arguments when a default is wanted), refusing bad values with `throw std::invalid_argument` (catching is left to Part 5), an invariant kept by every member function in a `Heading` class that keeps its angle in (-180, 180], `static` member functions, `explicit`, and the order members are started in (`-Wreorder`). 2 runnable examples and 2 that must not compile, all checked (113 across the course). The quoted errors and warnings were taken from GCC.
+
+Its demo, `heading`, takes an angle from -720 to 720 degrees. The 2D view draws the angle given as a spiral, one loop per turn, with the stored angle as a needle; the 3D view turns the robot on a compass rose painted on the floor.
