@@ -90,3 +90,5 @@ Every error message quoted in the lesson was taken from GCC 13.2 on the Compiler
 Fixed on the way: the lesson first said `-Wall` was shown in lesson 1.2, which compiles with plain `g++`. It now says so. Lessons 1.9 and 1.10 promise that Part 6 covers programs in several files and a debugger, which the plan did not have, so Part 6 gained two lessons at its start: 6.1 Several files and CMake, and 6.2 Using a debugger (the rest moved down to 6.3 to 6.8).
 
 Part 1 (10 lessons) is complete. Next is Part 2, Organising data.
+
+Correction, the same day: Part 2 already plans references (2.5), several files (2.6) and CMake (2.7), so adding "Several files and CMake" to Part 6 duplicated them. Lessons 1.9 and 1.10 now point to 2.5 and 2.6, and Part 6 keeps one new lesson, 6.1 Using a debugger, with the rest as 6.2 to 6.7. Lesson: read the whole plan before adding to it.

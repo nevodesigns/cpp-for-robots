@@ -208,7 +208,7 @@ collect2: error: ld returned 1 exit status
 
 This one gets past the compiler: the declaration on line 3 promised that `clamp_speed` exists, and the call matches it. But the function's definition, its body, is nowhere. Making a program has a last step called **linking**, done by a program called `ld`, the **linker**, which joins your code to every function it uses. It looked for `clamp_speed` and found no body.
 
-"Undefined reference" nearly always means a function was declared but never defined, or its definition is spelled or typed differently from its declaration. In Part 6, where programs are spread over several files, it also means a file was left out of the build.
+"Undefined reference" nearly always means a function was declared but never defined, or its definition is spelled or typed differently from its declaration. In lesson 2.6, where programs are spread over several files, it also means a file was left out of the build.
 
 ## Crashes
 

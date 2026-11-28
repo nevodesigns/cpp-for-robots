@@ -40,6 +40,6 @@ git add -A && git commit -m "..." && git push origin main
 Updated 28 November 2026.
 
 - Part 1 (lessons 1.1 to 1.10) is complete and live. Next: Part 2, Organising data, starting with 2.1. Then Parts 3 to 6 as `PLAN.md` lists, then the robotics parts.
-- Promises made in lessons, which later lessons must keep: Part 6 must cover several files and CMake (6.1) and a debugger (6.2); Part 4 must explain references properly (1.9 introduced `&` parameters); Part 2 must say why counting starts at 0 (1.8) and store a grid map in memory (1.8). Add any new one here.
+- Promises made in lessons, which later lessons must keep: Part 2 must say why counting starts at 0 and store a grid map in memory (both from 1.8), and introduce `long long` (1.4); 2.5 must explain references properly (1.9 introduced `&` parameters); 2.6 must cover a missing file in the build as a cause of `undefined reference` (1.10); 6.1 must teach a debugger (1.10). Add any new one here.
 - The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8) and `waypoints` (1.9).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

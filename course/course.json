@@ -252,51 +252,45 @@
    "lessons": [
     {
      "id": "6.1",
-     "title": "Several files and CMake",
-     "robot": "Splitting the robot's code into motors, sensors and control",
-     "file": "01-several-files-and-cmake"
+     "title": "Using a debugger",
+     "robot": "Stopping the control loop at the moment it goes wrong",
+     "file": "01-using-a-debugger"
     },
     {
      "id": "6.2",
-     "title": "Using a debugger",
-     "robot": "Stopping the control loop at the moment it goes wrong",
-     "file": "02-using-a-debugger"
+     "title": "Testing",
+     "robot": "Proving the speed limiter works before it drives anything",
+     "file": "02-testing"
     },
     {
      "id": "6.3",
-     "title": "Testing",
-     "robot": "Proving the speed limiter works before it drives anything",
-     "file": "03-testing"
+     "title": "Fakes",
+     "robot": "Testing motor code with no motor attached",
+     "file": "03-fakes"
     },
     {
      "id": "6.4",
-     "title": "Fakes",
-     "robot": "Testing motor code with no motor attached",
-     "file": "04-fakes"
+     "title": "Threads",
+     "robot": "A sensor read on its own thread while control runs",
+     "file": "04-threads"
     },
     {
      "id": "6.5",
-     "title": "Threads",
-     "robot": "A sensor read on its own thread while control runs",
-     "file": "05-threads"
+     "title": "Sharing data safely",
+     "robot": "Two threads and one latest reading",
+     "file": "05-sharing-data-safely"
     },
     {
      "id": "6.6",
-     "title": "Sharing data safely",
-     "robot": "Two threads and one latest reading",
-     "file": "06-sharing-data-safely"
+     "title": "Talking to hardware",
+     "robot": "Bytes over a serial port, framed and checked",
+     "file": "06-talking-to-hardware"
     },
     {
      "id": "6.7",
-     "title": "Talking to hardware",
-     "robot": "Bytes over a serial port, framed and checked",
-     "file": "07-talking-to-hardware"
-    },
-    {
-     "id": "6.8",
      "title": "Project: a robot controller",
      "robot": "Everything so far, in one small robot program",
-     "file": "08-project-a-robot-controller"
+     "file": "07-project-a-robot-controller"
     }
    ]
   }

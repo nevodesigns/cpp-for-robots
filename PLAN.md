@@ -101,14 +101,13 @@ C++ comes first, because everything later is written in it. Every lesson in the 
 
 | # | Lesson | The robot problem |
 |---|---|---|
-| 6.1 | Several files and CMake | Splitting the robot's code into motors, sensors and control |
-| 6.2 | Using a debugger | Stopping the control loop at the moment it goes wrong |
-| 6.3 | Testing | Proving the speed limiter works before it drives anything |
-| 6.4 | Fakes | Testing motor code with no motor attached |
-| 6.5 | Threads | A sensor read on its own thread while control runs |
-| 6.6 | Sharing data safely | Two threads and one latest reading |
-| 6.7 | Talking to hardware | Bytes over a serial port, framed and checked |
-| 6.8 | Project: a robot controller | Everything so far, in one small robot program |
+| 6.1 | Using a debugger | Stopping the control loop at the moment it goes wrong |
+| 6.2 | Testing | Proving the speed limiter works before it drives anything |
+| 6.3 | Fakes | Testing motor code with no motor attached |
+| 6.4 | Threads | A sensor read on its own thread while control runs |
+| 6.5 | Sharing data safely | Two threads and one latest reading |
+| 6.6 | Talking to hardware | Bytes over a serial port, framed and checked |
+| 6.7 | Project: a robot controller | Everything so far, in one small robot program |
 
 ### Part 7 onward. Robotics with your C++
 

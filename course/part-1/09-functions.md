@@ -231,7 +231,7 @@ int main() {
 Total: 3.75 m
 ```
 
-Read `double& total_m` as "a reference to a double". Part 4 explains references properly. For now: no `&` means the function works on a copy; `&` means it works on the caller's variable.
+Read `double& total_m` as "a reference to a double". Lesson 2.5 explains references properly. For now: no `&` means the function works on a copy; `&` means it works on the caller's variable.
 
 ## Declare first, define later
 
@@ -269,7 +269,7 @@ bool too_close(double distance_m) {  // the definition
 true false
 ```
 
-Declarations are how large programs are split across many files, which Part 6 covers: a file of declarations tells the rest of the program what functions exist.
+Declarations are how large programs are split across many files, which lesson 2.6 covers: a file of declarations tells the rest of the program what functions exist.
 
 ## Why bother
 
