@@ -6,6 +6,15 @@
 
   // ---- parts shared by the demos ----
 
+  // Markings lie flat a millimetre or two above the floor. At a low viewing angle the depth buffer
+  // cannot always tell such close surfaces apart, and the floor wins. polygonOffset pulls a marking
+  // towards the camera in the depth test: layer 1 for things on the floor (such as the track),
+  // layer 2 for things drawn on top of those (trails, zones, lines on the track).
+  function decal(mat, layer) {
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -2 * layer; mat.polygonOffsetUnits = -4 * layer;
+    return mat;
+  }
+
   // A small four-wheeled robot, about 0.55 m long. Returns the group and its four wheels.
   function makeRover(T, accent) {
     var g = new T.Group();
@@ -46,7 +55,7 @@
   function makeTrack(T, th, metres) {
     var root = new T.Group();
     var floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
-    floor.receiveShadow = true; floor.position.set(metres / 2, 0, -0.001);
+    floor.receiveShadow = true; floor.position.set(metres / 2, 0, -0.006);   // well below the track: see decal()
     root.add(floor);
     var px = 220, c = document.createElement("canvas"); c.width = Math.round((metres + 1) * px); c.height = Math.round(1.3 * px);
     var x = c.getContext("2d");
@@ -58,8 +67,12 @@
       x.fillRect(cx - 3, 0, 6, i % 5 === 0 ? c.height * 0.42 : c.height * 0.25);
       x.fillText(i + " m", cx, c.height * 0.9);
     }
-    var tex = new T.CanvasTexture(c); tex.anisotropy = 8; tex.encoding = T.sRGBEncoding;
-    var strip = new T.Mesh(new T.PlaneGeometry(metres + 1, 1.3), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    // copy onto a canvas whose sides are powers of two: some graphics drivers sample the mipmaps
+    // of other sizes wrongly at a low viewing angle, and the whole track vanishes
+    var pot = document.createElement("canvas"), pw = 1; while (pw < c.width && pw < 4096) pw *= 2;
+    pot.width = pw; pot.height = 512; pot.getContext("2d").drawImage(c, 0, 0, pot.width, pot.height);
+    var tex = new T.CanvasTexture(pot); tex.anisotropy = 8; tex.encoding = T.sRGBEncoding;
+    var strip = new T.Mesh(new T.PlaneGeometry(metres + 1, 1.3), decal(new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }), 1));
     strip.position.set(metres / 2, 0, 0.0005); strip.receiveShadow = true;
     root.add(strip);
     return root;
@@ -102,7 +115,7 @@
     },
     setup3d: function (T, scene, th) {
       scene.add(makeTrack(T, th, 10));
-      var trail = new T.Mesh(new T.PlaneGeometry(1, 0.06), new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }));
+      var trail = new T.Mesh(new T.PlaneGeometry(1, 0.06), decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 2));
       trail.position.z = 0.002; trail.receiveShadow = true;
       scene.add(trail);
       var rover = makeRover(T, th.accent);
@@ -182,7 +195,7 @@
       sensor.position.set(0, 0.031, 0.034); sensor.castShadow = true; wheel.add(sensor);
       wheel.position.set(0, 0, ENC_R);
       scene.add(wheel);
-      var trail = new T.Mesh(new T.PlaneGeometry(1, 0.03), new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }));
+      var trail = new T.Mesh(new T.PlaneGeometry(1, 0.03), decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 2));
       trail.position.z = 0.001; scene.add(trail);
       return { wheel: wheel, spin: spin, trail: trail };
     },
@@ -204,7 +217,7 @@
   function trim(v) { return String(+v.toFixed(2)); }
   // a flat strip on the floor from (x1, y1) to (x2, y2)
   function floorBar(T, mat, width) {
-    var m = new T.Mesh(new T.PlaneGeometry(1, width), mat); m.receiveShadow = true;
+    var m = new T.Mesh(new T.PlaneGeometry(1, width), decal(mat, 2)); m.receiveShadow = true;
     m.setEnds = function (x1, y1, x2, y2, z) {
       var len = Math.hypot(x2 - x1, y2 - y1);
       m.visible = len > 0.01; m.scale.x = Math.max(0.001, len);
@@ -359,7 +372,7 @@
     setup3d: function (T, scene, th) {
       scene.add(makeTrack(T, th, 5));
       function zone(len, colour) {
-        var m = new T.Mesh(new T.PlaneGeometry(len, 1.3), new T.MeshStandardMaterial({ color: new T.Color(colour), transparent: true, opacity: 0.32, roughness: 0.9 }));
+        var m = new T.Mesh(new T.PlaneGeometry(len, 1.3), decal(new T.MeshStandardMaterial({ color: new T.Color(colour), transparent: true, opacity: 0.32, roughness: 0.9 }), 2));
         m.receiveShadow = true; return m;
       }
       var zStop = zone(OB_STOP, OB_COL.stop); zStop.position.set(OB_WALL - OB_STOP / 2, 0, 0.0015); scene.add(zStop);
@@ -439,7 +452,7 @@
       post.rotation.x = Math.PI / 2; post.castShadow = true; scene.add(post);
       var flag = new T.Mesh(new T.BoxGeometry(0.004, 0.16, 0.1), new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }));
       flag.castShadow = true; scene.add(flag);
-      var line = new T.Mesh(new T.PlaneGeometry(0.02, 1.3), new T.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.8 }));
+      var line = new T.Mesh(new T.PlaneGeometry(0.02, 1.3), decal(new T.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.8 }), 2));
       line.position.z = 0.0015; scene.add(line);
       var marks = new T.InstancedMesh(new T.CylinderGeometry(0.022, 0.022, 0.006, 20), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 2000);
       marks.castShadow = false; marks.receiveShadow = true; scene.add(marks);
@@ -1031,7 +1044,7 @@
     setup3d: function (T, scene, th) {
       var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
       floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
-      var rose = new T.Mesh(new T.CircleGeometry(1.3, 96), new T.MeshStandardMaterial({ map: compassTexture(T, th), roughness: 0.95 }));
+      var rose = new T.Mesh(new T.CircleGeometry(1.3, 96), decal(new T.MeshStandardMaterial({ map: compassTexture(T, th), roughness: 0.95 }), 1));
       rose.receiveShadow = true; rose.position.z = 0.001; scene.add(rose);
       var needle = floorBar(T, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 0.04); scene.add(needle);
       var rover = makeRover(T, th.accent); scene.add(rover.group);
@@ -1177,7 +1190,7 @@
       floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
       var grid = new T.GridHelper(20, 20, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6);
       grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
-      var mat = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6, side: T.DoubleSide });
+      var mat = decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6, side: T.DoubleSide }), 2);
       var ribbon = new T.Mesh(new T.BufferGeometry(), mat); ribbon.receiveShadow = true; scene.add(ribbon);
       var rover = makeRover(T, th.accent); scene.add(rover.group);
       return { rover: rover, ribbon: ribbon, key: null, T: T };
@@ -1351,6 +1364,69 @@
       h.mod.visible = !!s.connected; h.beam.visible = !!s.connected && gap > 0.05;
       var from = cx - RR_TAIL - 0.035;
       h.beam.scale.set(Math.max(0.001, from - RR_WALL), 1, 1); h.beam.position.set((from + RR_WALL) / 2, 0, 0.17);
+    }
+  };
+
+  // ---- lesson 4.3: a fault mid-drive; a MotorGuard's destructor stops the motor, or nothing does ----
+  var GD_WALL = 5.0, GD_X0 = 0.6, GD_V = 0.5, GD_ACC = 2.0, GD_T = 9, GD_DT = 0.02;
+  function gdRun(s) {   // the robot's speed and position over time, with or without the guard
+    var x = GD_X0, v = 0, out = [], hit = false;
+    for (var k = 0; k <= GD_T / GD_DT; k++) {
+      var t = k * GD_DT, target = t < s.fault ? GD_V : (s.guard ? 0 : GD_V);
+      var step = Math.max(-GD_ACC * GD_DT, Math.min(GD_ACC * GD_DT, target - v));
+      v += step; x += v * GD_DT;
+      if (x + OB_NOSE >= GD_WALL) { x = GD_WALL - OB_NOSE; v = 0; hit = true; }
+      out.push({ t: t, x: x, v: v, hit: hit, fault: t >= s.fault });
+    }
+    return out;
+  }
+  S.guard = {
+    title: "A fault, with and without a guard",
+    animate: true,
+    aspect: 0.46,
+    duration: function () { return 6000; },
+    camera3d: { position: [1.8, -3.4, 1.8], target: [3.2, 0, 0.2] },
+    controls: [
+      { key: "guard", label: "MotorGuard (0 = none)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "fault", label: "fault at", min: 1, max: 7, step: 0.5, value: 4, unit: "s", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = gdRun(s), now = run[Math.round(s.t * (run.length - 1))];
+      var status = !now.fault ? "driving" : now.hit ? "<b>hit the wall</b>: nothing stopped the motor" :
+        s.guard ? (now.v > 1e-6 ? "fault: the guard's destructor set the speed to 0, braking" : "<b>stopped</b> by the guard's destructor, " + (GD_WALL - OB_NOSE - now.x).toFixed(2) + " m from the wall") :
+        "fault: the loop has ended, but the motor still has its last speed";
+      return "t = " + now.t.toFixed(1) + " s &nbsp; speed " + now.v.toFixed(2) + " m/s &nbsp; " + status;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = gdRun(s), now = run[Math.round(s.t * (run.length - 1))], pad = 30, u = (w - 2 * pad) / 5.4, y = h * 0.7;
+      function X(x) { return pad + x * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(GD_WALL), y); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var m = 0; m <= 5; m++) { ctx.fillRect(X(m) - 1, y, 2, 6); ctx.fillText(m + " m", X(m), y + 18); }
+      ctx.fillStyle = th.dim; ctx.fillRect(X(GD_WALL), y - h * 0.55, 14, h * 0.55);
+      var fp = null; for (var k = 0; k < run.length; k++) if (run[k].fault) { fp = run[k].x; break; }
+      if (fp !== null) { ctx.fillStyle = "#c2412d"; ctx.fillRect(X(fp + OB_NOSE) - 1, y - 30, 2, 30); ctx.fillText("fault", X(fp + OB_NOSE), y - 34); }
+      var bw = 0.56 * u, bh = bw * 0.36, wr = bw * 0.15, cx = X(now.x);
+      ctx.fillStyle = th.ink; ctx.fillRect(cx - bw / 2, y - wr * 2 - bh, bw, bh);
+      [cx - bw * 0.3, cx + bw * 0.3].forEach(function (c) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(c, y - wr, wr, 0, 7); ctx.fill(); });
+      if (now.fault) { ctx.fillStyle = "#c2412d"; ctx.beginPath(); ctx.arc(cx - bw * 0.2, y - wr * 2 - bh - 6, 5, 0, 7); ctx.fill(); }
+      ctx.textAlign = "left"; ctx.font = "600 14px system-ui, sans-serif"; ctx.fillStyle = now.hit ? "#c2412d" : th.ink;
+      ctx.fillText(s.guard ? "with MotorGuard" : "no guard", pad, 22);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 5));
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(GD_WALL + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var lamp = new T.MeshStandardMaterial({ color: 0x555555, emissive: 0x000000, roughness: 0.3 });
+      var bulb = new T.Mesh(new T.SphereGeometry(0.035, 24, 16), lamp); bulb.position.set(-0.16, 0, 0.31); rover.group.add(bulb);
+      return { rover: rover, lamp: lamp };
+    },
+    update3d: function (h, s) {
+      var run = gdRun(s), now = run[Math.round(s.t * (run.length - 1))];
+      h.rover.group.position.x = now.x;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = (now.x - GD_X0) / h.rover.radius; });
+      h.lamp.emissive.setHex(now.fault ? 0xc2412d : 0x000000); h.lamp.color.setHex(now.fault ? 0xc2412d : 0x555555);
     }
   };
 

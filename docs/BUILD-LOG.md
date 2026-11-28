@@ -184,3 +184,14 @@ The sizes and vector capacities quoted depend on the compiler and its library, s
 Lesson 4.2 teaches pointers through a rear sensor that may not be fitted: `T*`, `&x` and `*p` (and the two jobs of `&`), `nullptr` and checking before use, `->`, what following a null pointer does (a segmentation fault, or worse on a microcontroller), pointer against reference, re-pointing, a `std::vector<const DistanceSensor*>` holding different kinds of sensor (non-owning; lesson 4.4 owns them), `this` (keeping lesson 3.3's promise, so `return *this;` is explained), `const` with pointers, and why the course does not use `new` and `delete` directly. 4 runnable examples, all checked (133 across the course).
 
 Its demo, `rear`, backs the robot towards a wall at 0.3 m/s. With the rear sensor connected (a small ultrasonic module with its two transducers, in 3D), it stops 0.4 m short; set the slider to 0, `nullptr`, and the module disappears and `can_reverse()` refuses to move at all.
+
+## 28 November 2026: lesson 4.3, RAII
+
+Lesson 4.3 keeps lesson 4.1's promise to use destructors to always close a port and stop a motor. It teaches resources, why giving them back by hand fails (an early return that leaves a port open, shown running), RAII with a `SerialPort` class, a `MotorGuard` whose destructor stops the motor when a control loop is left by an error (with just enough `try` and `catch` to show stack unwinding; Part 5 does errors properly), deleting the copy constructor and copy assignment (and the "use of deleted function" error), the standard library's RAII classes, and the rule of zero. 3 runnable examples and 1 that must not compile, all checked (137 across the course).
+
+Its demo, `guard`, drives the robot towards a wall at 0.5 m/s; a fault ends the control loop at a time set by a slider. With the guard, the motor is stopped and the robot brakes, a red light on; without it, the motor keeps its last speed and the robot drives into the wall.
+
+Caught on the way:
+
+- A task claimed that `MotorGuard(motor);` makes a temporary that stops the motor at once. GCC reads that line as declaring a variable called `motor`, and it does not compile. The form that does compile and has the bug is `MotorGuard{motor};`, checked by running it; the task and the mistakes box now use it.
+- In 3D, the painted track vanished at some camera angles (first seen in this demo; the obstacle demo did it too from the same camera). The track lay 1.5 mm above the floor, too close for the depth buffer at a low angle, and the floor was drawn over it. Fixed for every demo: a `decal()` helper gives every floor marking a polygon offset (layer 1 for the track and the compass rose, layer 2 for trails, zones and lines on top of them), the floor under the track was lowered to 6 mm below it, the track's texture is now copied onto a canvas with power-of-two sides, and the renderer uses a logarithmic depth buffer. Seven demos were rendered again to check.

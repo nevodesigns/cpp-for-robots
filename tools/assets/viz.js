@@ -19,7 +19,9 @@
     this.ok = !!(T && T.WebGLRenderer);
     if (!this.ok) return;
     var th = theme();
-    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
+    // a logarithmic depth buffer keeps markings a millimetre above the floor from flickering into it,
+    // at every distance, from a 5 cm wheel close up to a whole room
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false, logarithmicDepthBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
