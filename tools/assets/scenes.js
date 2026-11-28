@@ -820,5 +820,97 @@
     }
   };
 
+  // ---- lesson 2.4: a state machine, as a diagram and as the robot doing what each state means ----
+  var SM_EVENTS = ["Start", "ObstacleSeen", "PathClear", "BatteryLow", "Charged", "Start", "EStopPressed", "Start", "Reset"];
+  var SM_AFTER = ["Idle", "Driving", "Avoiding", "Driving", "Charging", "Idle", "Driving", "EStop", "EStop", "Idle"];
+  var SM_COL = { Idle: "#8a9098", Driving: "#0b7a5c", Avoiding: "#c98a12", Charging: "#2f6fd0", EStop: "#c2412d" };
+  // where the robot is after each event (x, y, heading in degrees)
+  // The robot reaches the dock while Driving, so Charging (motors 0) does not move, as motor_speed says.
+  var SM_POSE = [[1.0, 1.0, 0], [2.4, 1.0, 0], [3.0, 1.75, 50], [4.6, 1.75, 0], [4.6, 1.75, 0], [4.6, 1.75, 0],
+                 [4.6, 3.3, 90], [4.6, 3.3, 90], [4.6, 3.3, 90], [4.6, 3.3, 90]];
+  function smPose(n, t) {   // part way through the first n events: turn first, then drive
+    function P(k) { return { x: SM_POSE[k][0], y: SM_POSE[k][1], h: SM_POSE[k][2] * Math.PI / 180 }; }
+    if (t >= 1 || n === 0) return P(n);
+    var f = t * n, k = Math.floor(f), g = f - k, a = P(k), b = P(k + 1);
+    var moving = Math.hypot(b.x - a.x, b.y - a.y) > 1e-6, travel = moving ? Math.atan2(b.y - a.y, b.x - a.x) : b.h;
+    var turn1 = Math.atan2(Math.sin(travel - a.h), Math.cos(travel - a.h)), turn2 = Math.atan2(Math.sin(b.h - travel), Math.cos(b.h - travel));
+    if (g < 0.25) return { x: a.x, y: a.y, h: a.h + turn1 * g / 0.25 };
+    if (g < 0.85) { var d = (g - 0.25) / 0.6; return { x: a.x + (b.x - a.x) * d, y: a.y + (b.y - a.y) * d, h: travel }; }
+    return { x: b.x, y: b.y, h: travel + turn2 * (g - 0.85) / 0.15 };
+  }
+  S.states = {
+    title: "A state machine",
+    animate: true,
+    aspect: 0.6,
+    duration: function (s) { return Math.max(900, s.events * 1000); },
+    camera3d: { position: [1.6, -3.4, 5.2], target: [3.2, 2.4, 0] },
+    controls: [{ key: "events", label: "events so far", min: 0, max: 9, step: 1, value: 4 }],
+    readout: function (s) {
+      var st = SM_AFTER[s.events];
+      if (!s.events) return "state = <b>RobotState::Idle</b>, waiting for an event";
+      var before = SM_AFTER[s.events - 1], e = SM_EVENTS[s.events - 1];
+      return "next_state(RobotState::" + before + ", Event::" + e + ") = <b>RobotState::" + st + "</b>" + (before === st ? " &nbsp; (ignored: no rule for this event in this state)" : "") +
+        " &nbsp; motors " + (st === "Driving" ? "0.8" : st === "Avoiding" ? "0.3" : "0") + " m/s";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var dw = w * 0.68, cur = SM_AFTER[s.events], prev = s.events ? SM_AFTER[s.events - 1] : null;
+      var N = { Idle: [0.14, 0.62], Driving: [0.5, 0.62], Avoiding: [0.86, 0.28], Charging: [0.86, 0.9], EStop: [0.14, 0.2] };
+      function P(n) { return [N[n][0] * dw, N[n][1] * h * 0.86 + h * 0.02]; }
+      var R = Math.min(46, dw * 0.09);
+      function arrow(a, b, label, bend) {
+        var p = P(a), q = P(b), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy);
+        var cx = mx - dy / L * bend, cy = my + dx / L * bend, lit = prev === a && cur === b;
+        var a0 = Math.atan2(cy - p[1], cx - p[0]), a1 = Math.atan2(q[1] - cy, q[0] - cx);
+        var sx = p[0] + Math.cos(a0) * R, sy = p[1] + Math.sin(a0) * R, ex = q[0] - Math.cos(a1) * (R + 4), ey = q[1] - Math.sin(a1) * (R + 4);
+        ctx.strokeStyle = lit ? th.ink : th.dim; ctx.lineWidth = lit ? 3 : 1.5;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+        ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(a1 - 0.4) * 10, ey - Math.sin(a1 - 0.4) * 10); ctx.lineTo(ex - Math.cos(a1 + 0.4) * 10, ey - Math.sin(a1 + 0.4) * 10); ctx.fill();
+        ctx.font = (lit ? "600 " : "") + "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center"; ctx.fillStyle = lit ? th.ink : th.dim;
+        var side = bend >= 0 ? 1 : -1;   // the label sits on the outside of the curve
+        ctx.fillText(label, (mx + cx) / 2 - dy / L * 11 * side, (my + cy) / 2 + dx / L * 11 * side + 4);
+      }
+      arrow("Idle", "Driving", "Start", 0); arrow("Driving", "Avoiding", "ObstacleSeen", 18); arrow("Avoiding", "Driving", "PathClear", 18);
+      arrow("Driving", "Charging", "BatteryLow", -18); arrow("Charging", "Idle", "Charged", -40); arrow("EStop", "Idle", "Reset", 0);
+      Object.keys(N).forEach(function (n) {
+        var p = P(n), on = n === cur;
+        ctx.fillStyle = on ? SM_COL[n] : th.card; ctx.strokeStyle = SM_COL[n]; ctx.lineWidth = on ? 3 : 2;
+        ctx.beginPath(); ctx.arc(p[0], p[1], R, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = on ? "#ffffff" : th.ink; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(n, p[0], p[1] + 4);
+      });
+      var e = P("EStop"); ctx.fillStyle = SM_COL.EStop; ctx.font = "11px ui-monospace, Menlo, monospace";
+      ctx.fillText("EStopPressed: from any state", e[0] + R + 80, e[1] - R + 6);
+      // the events, in order, with the one just handled marked
+      var x0 = dw + 18, lh = Math.min(22, (h - 30) / 10);
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText("events", x0, 18);
+      SM_EVENTS.forEach(function (ev, i) {
+        var done = i < s.events, last = i === s.events - 1, ign = SM_AFTER[i] === SM_AFTER[i + 1];
+        ctx.fillStyle = last ? th.ink : done ? th.dim : th.line; ctx.font = (last ? "600 " : "") + "12px ui-monospace, Menlo, monospace";
+        ctx.fillText((last ? "> " : "  ") + ev + (done && ign ? " (ignored)" : ""), x0, 40 + i * lh);
+      });
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var crate = new T.Mesh(new Rounded(0.5, 0.6, 0.5, 3, 0.015), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      crate.position.set(3.3, 0.95, 0.25); crate.castShadow = crate.receiveShadow = true; scene.add(crate);
+      var dark = new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.35, roughness: 0.45 });
+      var base = new T.Mesh(new Rounded(0.4, 0.5, 0.03, 3, 0.01), dark); base.position.set(5.12, 1.75, 0.015); base.receiveShadow = true; scene.add(base);
+      var post = new T.Mesh(new Rounded(0.1, 0.4, 0.32, 3, 0.02), dark); post.position.set(5.29, 1.75, 0.19); post.castShadow = true; scene.add(post);
+      var panelMat = new T.MeshStandardMaterial({ color: 0x2f6fd0, emissive: 0x2f6fd0, emissiveIntensity: 0.3, roughness: 0.4 });
+      var panel = new T.Mesh(new T.BoxGeometry(0.01, 0.22, 0.08), panelMat); panel.position.set(5.235, 1.75, 0.22); scene.add(panel);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var lightMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.3 });
+      var beacon = new T.Mesh(new T.SphereGeometry(0.035, 24, 16), lightMat); beacon.position.set(-0.16, 0, 0.31); rover.group.add(beacon);
+      return { rover: rover, mat: lightMat, panel: panelMat };
+    },
+    update3d: function (h, s, T) {
+      var p = smPose(s.events, s.t), k = s.t >= 1 ? s.events : Math.min(s.events, Math.floor(s.t * s.events) + 1);
+      h.rover.group.position.set(p.x, p.y, 0); h.rover.group.rotation.z = p.h;
+      var c = new T.Color(SM_COL[SM_AFTER[k]]); h.mat.color.copy(c); h.mat.emissive.copy(c);
+      h.panel.emissiveIntensity = SM_AFTER[k] === "Charging" ? 1.0 : 0.3;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

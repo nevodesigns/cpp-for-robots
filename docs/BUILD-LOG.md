@@ -112,3 +112,11 @@ Lesson 2.3 teaches `struct` through a robot's pose: members with default values 
 Its demo, `pose`, has sliders for the pose's x, y and heading and a distance; it draws the robot at the pose and a see-through robot where `move_forward(p, d)` puts it, with the cos and sin parts of the move on the floor.
 
 Caught on the way: the "drive a square" task's solution guessed at the leftover rounding; running it gives `(-3.07028e-15, 3.33067e-15)`, which the solution now quotes.
+
+## 28 November 2026: lesson 2.4, enums and state
+
+Lesson 2.4 teaches why numbers and separate `bool`s are poor ways to store a robot's state, `enum class` and its scoped names, a `switch` over an enum with every value listed (no `default`, so `-Wswitch` catches a missing case), `to_string` functions and overloading, why an enum cannot be printed directly (lesson 3.3), a state machine as one `next_state(state, event)` function with the emergency-stop rule in it, and the plain `enum` of older code. 3 runnable examples and 1 that must not compile, all checked (92 across the course).
+
+Its demo, `states`, runs the lesson's nine events. The 2D view draws the state machine with the current state lit, the last transition marked and the event list beside it; the 3D view shows the robot doing what each state means (driving, steering round a crate, docked at its charger, stopped), with a light on top in the state's colour.
+
+Caught on the way: the first 3D version had the robot driving to its dock while in the Charging state, though the lesson's `motor_speed(Charging)` is 0. The dock was moved to the end of the Driving leg, so the robot docks while driving and is still while it charges. Two arrow labels in the diagram overlapped and were moved to the outside of their curves.
