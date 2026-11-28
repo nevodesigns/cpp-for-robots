@@ -72,3 +72,11 @@ Its demo, `steps`, runs the lesson's loop in the page with the same doubles: sli
 Caught on the way: a task's solution said the battery loop prints "31 or 32". Running it gives 31, because after 31 subtractions of 0.05 the voltage is 11.04999..., so the solution now says 31 and explains why.
 
 Also added `docs/HANDOFF.md`: the owner's rules, how to work, and where things stand, so anyone can carry on from the repository alone.
+
+## 28 November 2026: lesson 1.9, functions
+
+Lesson 1.9 teaches writing and calling functions (`deg_to_rad`, `ticks_to_metres`), parameters and arguments, `void` functions, several `return`s (`clamp_speed`, the guard every robot puts in front of its motors), `bool` functions, passing by value and by reference with `&`, and declaring a function before `main` and defining it after. It keeps lesson 1.5's promise: the distance and direction to the dock become `distance_to` and `heading_to_deg`. 9 runnable examples and one that must not compile, all checked (59 across the course).
+
+Its demo, `waypoints`, sends the robot round four traffic cones in the room from lesson 1.5. Each leg is one call of the two functions with different arguments; the slider sets how many calls have been made, the readout lists each call and what it returned, and Play turns and drives the robot along the legs. The room and its 2D plan are now shared helpers (`makeRoom`, `drawRoom`, `drawRoverTop`), used by both `dock` and `waypoints`.
+
+Caught on the way: a task's solution said 1 m is 3259.5 ticks; it is 3259.49, and the text was corrected.

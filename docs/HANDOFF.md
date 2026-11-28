@@ -39,8 +39,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1, lessons 1.1 to 1.8, are written and live. Next: 1.9 Functions, 1.10 Errors you will see. Then Parts 2 to 6 as `PLAN.md` lists, then the robotics parts.
+- Part 1, lessons 1.1 to 1.9, are written and live. Next: 1.10 Errors you will see. Then Parts 2 to 6 as `PLAN.md` lists, then the robotics parts.
 - Promises made in lessons, which later lessons must keep:
-  - 1.5 says lesson 1.9 turns the dock direction (`std::atan2`) into a function.
-- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5) and `obstacle` (1.7) and `steps` (1.8).
+- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5) and `obstacle` (1.7) `steps` (1.8) and `waypoints` (1.9).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

@@ -212,6 +212,35 @@
     };
     return m;
   }
+  // The room of lessons 1.5 and 1.9: a 6 m by 5 m floor with a one-metre grid and a low wall round it.
+  function makeRoom(T, scene, th) {
+    var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+    floor.receiveShadow = true; floor.position.set(3, 2.5, -0.001); scene.add(floor);
+    var grid = new T.GridHelper(ROOM_W, ROOM_W, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x59606a : 0xb7b2a6);
+    grid.rotation.x = Math.PI / 2; grid.scale.z = ROOM_H / ROOM_W; grid.position.set(ROOM_W / 2, ROOM_H / 2, 0.001);
+    scene.add(grid);
+    var wall = new T.MeshStandardMaterial({ color: th.dark ? 0x3a4049 : 0xcfcac0, roughness: 0.85 });
+    [[ROOM_W / 2, -0.04, ROOM_W + 0.16, 0.08], [ROOM_W / 2, ROOM_H + 0.04, ROOM_W + 0.16, 0.08], [-0.04, ROOM_H / 2, 0.08, ROOM_H], [ROOM_W + 0.04, ROOM_H / 2, 0.08, ROOM_H]].forEach(function (p) {
+      var m = new T.Mesh(new T.BoxGeometry(p[2], p[3], 0.25), wall); m.position.set(p[0], p[1], 0.125); m.castShadow = m.receiveShadow = true; scene.add(m);
+    });
+  }
+  // the plan of that room in 2D: returns functions from metres to pixels
+  function drawRoom(ctx, w, h, th) {
+    var pad = 34, u = Math.min((w - 2 * pad) / ROOM_W, (h - 2 * pad) / ROOM_H);
+    var ox = (w - ROOM_W * u) / 2, oy = (h + ROOM_H * u) / 2;
+    function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+    ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace";
+    for (var i = 0; i <= ROOM_W; i++) { ctx.beginPath(); ctx.moveTo(X(i), Y(0)); ctx.lineTo(X(i), Y(ROOM_H)); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(i, X(i), Y(0) + 14); }
+    for (var j = 0; j <= ROOM_H; j++) { ctx.beginPath(); ctx.moveTo(X(0), Y(j)); ctx.lineTo(X(ROOM_W), Y(j)); ctx.stroke(); ctx.textAlign = "right"; ctx.fillText(j, X(0) - 6, Y(j) + 4); }
+    ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(ROOM_H), ROOM_W * u, ROOM_H * u);
+    return { X: X, Y: Y, u: u };
+  }
+  function drawRoverTop(ctx, x, y, heading, r, th) {   // the robot seen from above, its front marked
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-heading);
+    ctx.fillStyle = th.ink; ctx.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+    ctx.fillStyle = th.accent; ctx.fillRect(r - 3, -r * 0.6, 4, r * 1.2);
+    ctx.restore();
+  }
   S.dock = {
     title: "How far is the dock?",
     aspect: 0.62,
@@ -254,16 +283,7 @@
       ctx.restore();
     },
     setup3d: function (T, scene, th) {
-      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
-      floor.receiveShadow = true; floor.position.set(3, 2.5, -0.001); scene.add(floor);
-      // the room: a grid one metre apart, with a low wall round it
-      var grid = new T.GridHelper(ROOM_W, ROOM_W, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x59606a : 0xb7b2a6);
-      grid.rotation.x = Math.PI / 2; grid.scale.z = ROOM_H / ROOM_W; grid.position.set(ROOM_W / 2, ROOM_H / 2, 0.001);
-      scene.add(grid);
-      var wall = new T.MeshStandardMaterial({ color: th.dark ? 0x3a4049 : 0xcfcac0, roughness: 0.85 });
-      [[ROOM_W / 2, -0.04, ROOM_W + 0.16, 0.08], [ROOM_W / 2, ROOM_H + 0.04, ROOM_W + 0.16, 0.08], [-0.04, ROOM_H / 2, 0.08, ROOM_H], [ROOM_W + 0.04, ROOM_H / 2, 0.08, ROOM_H]].forEach(function (p) {
-        var m = new T.Mesh(new T.BoxGeometry(p[2], p[3], 0.25), wall); m.position.set(p[0], p[1], 0.125); m.castShadow = m.receiveShadow = true; scene.add(m);
-      });
+      makeRoom(T, scene, th);
       // the dock: a base plate and an upright with a charging panel facing into the room
       var dark = new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.35, roughness: 0.45 });
       var glow = new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.35, roughness: 0.4 });
@@ -440,6 +460,92 @@
       var cx = at.x - OB_NOSE;   // the robot's position is its front bumper
       h.rover.group.position.x = cx;
       h.rover.wheels.forEach(function (w) { w.rotation.y = cx / h.rover.radius; });
+    }
+  };
+
+  // ---- lesson 1.9: one function, called once per waypoint with different arguments ----
+  var WP_START = [0.6, 0.6], WP = [[2, 1], [3, 3.5], [5, 4], [5.4, 1.2]];
+  function wpCalls() {   // what distance_to and heading_to_deg return for each leg of the route
+    var out = [], at = WP_START;
+    WP.forEach(function (p) {
+      var dx = p[0] - at[0], dy = p[1] - at[1];
+      out.push({ from: at, to: p, dist: Math.hypot(dx, dy), head: Math.atan2(dy, dx) });
+      at = p;
+    });
+    return out;
+  }
+  // where the robot is part way through the first n calls: each leg turns first, then drives
+  function wpPose(n, t) {
+    var calls = wpCalls(), f = t * n, k = Math.min(n - 1, Math.floor(f)), g = f - k;
+    if (n === 0) return { x: WP_START[0], y: WP_START[1], head: 0, done: 0 };
+    if (t >= 1) { var c = calls[n - 1]; return { x: c.to[0], y: c.to[1], head: c.head, done: n }; }
+    var c2 = calls[k], prev = k ? calls[k - 1].head : 0, turn = Math.atan2(Math.sin(c2.head - prev), Math.cos(c2.head - prev));
+    if (g < 0.3) return { x: c2.from[0], y: c2.from[1], head: prev + turn * (g / 0.3), done: k };
+    var d = (g - 0.3) / 0.7;
+    return { x: c2.from[0] + (c2.to[0] - c2.from[0]) * d, y: c2.from[1] + (c2.to[1] - c2.from[1]) * d, head: c2.head, done: k };
+  }
+  S.waypoints = {
+    title: "One function, called for each waypoint",
+    animate: true,
+    aspect: 0.62,
+    duration: function (s) { return Math.max(900, s.calls * 1400); },
+    camera3d: { position: [2.4, -3.8, 5.4], target: [3, 2.4, 0] },
+    controls: [{ key: "calls", label: "calls made", min: 0, max: 4, step: 1, value: 4 }],
+    readout: function (s) {
+      var calls = wpCalls();
+      if (!s.calls) return "No calls yet: the robot waits at (0.6, 0.6).";
+      return calls.slice(0, s.calls).map(function (c) {
+        var a = "(" + c.from.join(", ") + ", " + c.to.join(", ") + ")";
+        return "distance_to" + a + " = <b>" + c.dist.toFixed(3) + "</b> &nbsp; heading_to_deg" + a + " = <b>" + (c.head * 180 / Math.PI).toFixed(1) + "</b>";
+      }).join("<br>");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y, calls = wpCalls(), pose = wpPose(s.calls, s.t);
+      // the legs of the route: done in the accent colour, still to come dashed
+      calls.forEach(function (c, i) {
+        var done = i < pose.done || (i === pose.done && s.t >= 1 && i < s.calls);
+        ctx.setLineDash(done ? [] : [6, 5]); ctx.strokeStyle = done ? th.accent : th.dim; ctx.lineWidth = done ? 3 : 1.5;
+        ctx.beginPath(); ctx.moveTo(X(c.from[0]), Y(c.from[1])); ctx.lineTo(X(c.to[0]), Y(c.to[1])); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      WP.forEach(function (p, i) {
+        ctx.fillStyle = th.card; ctx.strokeStyle = th.ink; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 11, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = th.ink; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(i + 1), X(p[0]), Y(p[1]) + 4);
+      });
+      drawRoverTop(ctx, X(pose.x), Y(pose.y), pose.head, Math.max(9, R.u * 0.2), th);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var cone = new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.6 }), white = new T.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.6 });
+      WP.forEach(function (p) {   // a traffic cone at each waypoint
+        var g = new T.Group(), base = new T.Mesh(new T.BoxGeometry(0.2, 0.2, 0.02), cone);
+        base.position.z = 0.01; g.add(base);
+        var c = new T.Mesh(new T.ConeGeometry(0.07, 0.3, 24), cone); c.rotation.x = Math.PI / 2; c.position.z = 0.17; g.add(c);
+        var band = new T.Mesh(new T.CylinderGeometry(0.043, 0.052, 0.05, 24), white); band.rotation.x = Math.PI / 2; band.position.z = 0.19; g.add(band);
+        g.traverse(function (m) { m.castShadow = true; });
+        g.position.set(p[0] + 0.25, p[1] + 0.25, 0); scene.add(g);
+      });
+      var done = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 });
+      var todo = new T.MeshStandardMaterial({ color: th.dark ? 0x59606a : 0xa9a397, roughness: 0.8 });
+      var legs = wpCalls().map(function (c) {
+        var m = floorBar(T, todo, 0.05); m.setEnds(c.from[0], c.from[1], c.to[0], c.to[1], 0.003); scene.add(m); return m;
+      });
+      var rover = makeRover(T, th.accent);
+      scene.add(rover.group);
+      return { rover: rover, legs: legs, done: done, todo: todo };
+    },
+    update3d: function (h, s) {
+      var pose = wpPose(s.calls, s.t), calls = wpCalls();
+      h.legs.forEach(function (m, i) {
+        var finished = i < pose.done || (s.t >= 1 && i < s.calls);
+        m.material = finished ? h.done : h.todo;
+        if (!finished && i === pose.done && i < s.calls) {   // the leg being driven: fill it up to the robot
+          m.material = h.done; m.setEnds(calls[i].from[0], calls[i].from[1], pose.x, pose.y, 0.003);
+        } else m.setEnds(calls[i].from[0], calls[i].from[1], calls[i].to[0], calls[i].to[1], 0.003);
+      });
+      h.rover.group.position.set(pose.x, pose.y, 0);
+      h.rover.group.rotation.z = pose.head;
     }
   };
 
