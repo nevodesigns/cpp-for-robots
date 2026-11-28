@@ -11,6 +11,9 @@ A lesson is course/<part>/<lesson>.md: a header of `key: value` lines, a line
 
     ```cpp run           an example with a Run button; the block after it,
     ```input             (optional) what is typed in while it runs, fed to it
+    ```cpp file a.h      one file of a program in several files, shown with its name
+    ```bash run          commands run in a folder holding the lesson's files so far;
+                         an ```output block after it is what the last one prints
     ```output            fenced as output, is what it printed when written
 
     ::: check            questions before or after the lesson
@@ -148,7 +151,7 @@ def render(md, page):
             flush()
             info = s[3:].strip().split()
             lang = info[0] if info else ""
-            runnable = "run" in info[1:]
+            runnable = lang == "cpp" and "run" in info[1:]
             code, i = [], i + 1
             while i < len(lines) and not lines[i].strip().startswith("```"):
                 code.append(lines[i])
@@ -164,6 +167,16 @@ def render(md, page):
                 continue
             if lang == "output":
                 out.append('<div class="output"><div class="olabel">Output</div><pre>%s</pre></div>' % esc(text))
+                continue
+            if "file" in info[1:]:
+                # one file of a program in several files, shown with its name
+                name = info[info.index("file") + 1]
+                out.append('<div class="codefile"><div class="bar"><span>%s</span></div>'
+                           '<pre><code class="lang-%s">%s</code></pre></div>' % (esc(name), esc(lang), esc(text)))
+                continue
+            if lang == "bash" and "run" in info[1:]:
+                out.append('<div class="codefile term"><div class="bar"><span>Terminal</span></div>'
+                           '<pre><code class="lang-bash">%s</code></pre></div>' % esc(text))
                 continue
             if runnable:
                 page.runs += 1

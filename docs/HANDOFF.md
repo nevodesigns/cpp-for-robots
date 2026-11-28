@@ -29,7 +29,7 @@ git add -A && git commit -m "..." && git push origin main
 ```
 
 - A lesson is `course/part-N/NN-name.md`, listed in `course/course.json`. Its format is described at the top of `tools/build.py`. Copy the shape of an existing lesson: the robot problem, "By the end of this lesson you can", a check before starting, short sections with runnable examples, a common-mistakes box, tasks with worked solutions, a final check, key terms.
-- Each runnable example's printed output is recorded under it, and the checker makes sure it is exact. An `input` block between them is what the reader types.
+- Each runnable example's printed output is recorded under it, and the checker makes sure it is exact. An `input` block between them is what the reader types. Programs in several files use ```` ```cpp file NAME ```` blocks and ```` ```bash run ```` command blocks, also checked (see the top of `tools/check_examples.py`).
 - Demos are in `tools/assets/scenes.js` (see the comment at its top and `viz.js`). Shared parts: `makeRover`, `makeTrack`.
 - 3D uses three.js 0.147, kept in `tools/assets/vendor/`, because it is the last version that loads from a page opened straight from disk.
 - Robot models are designed with text-to-cad (https://github.com/earthtojake/text-to-cad): scripts in `cad/`, built with `cad run cad/<name>.py`. To install it: `uv tool install cad`, then `cad telemetry off`, then `cad server start`. Only the `cad` command is used; its agent plugins are not needed.
@@ -39,7 +39,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2: 2.1 to 2.5 written. Next: 2.6 Splitting a program into files. Then Parts 3 to 6 as `PLAN.md` lists, then the robotics parts.
-- Promises made in lessons, which later lessons must keep: 2.6 must cover a missing file in the build as a cause of `undefined reference` (1.10); 6.1 must teach a debugger (1.10). 3.3 must teach `==` and `<<` for your own types (2.3, 2.4). Part 4 must come back to how long things live (2.5's dangling reference). Part 5 must show catching the errors that `at` and `std::stod` throw (2.1, 2.2). Add any new one here.
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2: 2.1 to 2.6 written. Next: 2.7 Building with CMake. Then Parts 3 to 6 as `PLAN.md` lists, then the robotics parts.
+- Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). 3.3 must teach `==` and `<<` for your own types (2.3, 2.4). Part 4 must come back to how long things live (2.5's dangling reference). Part 5 must show catching the errors that `at` and `std::stod` throw (2.1, 2.2). Add any new one here.
 - The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3) and `states` (2.4).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

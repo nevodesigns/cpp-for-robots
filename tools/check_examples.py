@@ -6,6 +6,13 @@
 A block fenced as ```cpp run must compile, and if an ```output block follows it,
 the program must print exactly that (spaces at the ends of lines aside). A block fenced as ```cpp run fails must not
 compile. An ```input block between them is typed in while it runs. Needs g++ with C++17.
+
+Programs in several files: a block fenced as ```cpp file NAME (or any language, such as
+```cmake file CMakeLists.txt) is saved under that name; a later block with the same name
+replaces it. A block fenced as ```bash run is a list of commands, run one by one in a fresh
+folder holding every file saved so far in that lesson. Each must succeed, and if an ```output
+block follows, the last command must print exactly that. With ```bash run fails, the last
+command must fail instead. Needs cmake as well, for the lessons that use it.
 """
 import glob, os, re, subprocess, sys, tempfile
 
@@ -46,7 +53,61 @@ def blocks(text):
             i += 1
     return found
 
+def fence_after(lines, k):
+    """The body of the ```output block starting at or after line k, if one is next."""
+    while k < len(lines) and not lines[k].strip():
+        k += 1
+    if k < len(lines) and lines[k].strip() == "```output":
+        m = k + 1
+        while not lines[m].strip().startswith("```"):
+            m += 1
+        return "\n".join(lines[k + 1:m])
+    return None
+
+def projects(text):
+    """Walks the fences in order, collecting files and the command blocks that use them."""
+    lines, files, runs, i = text.split("\n"), {}, [], 0
+    while i < len(lines):
+        s = lines[i].strip()
+        if s.startswith("```") and len(s) > 3:
+            info = s[3:].split()
+            j = i + 1
+            while not lines[j].strip().startswith("```"):
+                j += 1
+            body = "\n".join(lines[i + 1:j])
+            if "file" in info[1:]:
+                files[info[info.index("file") + 1]] = body + "\n"
+            elif info[0] == "bash" and "run" in info[1:]:
+                cmds = [c for c in body.split("\n") if c.strip()]
+                runs.append((i + 1, dict(files), cmds, "fails" in info, fence_after(lines, j + 1)))
+            i = j + 1
+        else:
+            i += 1
+    return runs
+
+same = lambda t: [ln.rstrip() for ln in t.rstrip("\n").split("\n")]
 bad = n = 0
+for path in sorted(glob.glob(os.path.join(ROOT, "course", "*", "*.md"))):
+    for line, files, cmds, fails, out in projects(open(path, encoding="utf-8").read()):
+        n += 1
+        where = "%s:%d" % (os.path.relpath(path, ROOT), line)
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in files.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)
+                open(os.path.join(d, name), "w").write(body)
+            for k, cmd in enumerate(cmds):
+                r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True, timeout=300)
+                last = k == len(cmds) - 1
+                if last and fails:
+                    if r.returncode == 0:
+                        print("%s: `%s` was meant to fail, but it worked" % (where, cmd)); bad += 1
+                    break
+                if r.returncode != 0:
+                    print("%s: `%s` failed\n%s%s" % (where, cmd, r.stdout, r.stderr)); bad += 1
+                    break
+                if last and out is not None and same(r.stdout) != same(out):
+                    print("%s: `%s` prints\n%s\nbut the lesson shows\n%s" % (where, cmd, r.stdout, out)); bad += 1
+
 with tempfile.TemporaryDirectory() as tmp:
     for path in sorted(glob.glob(os.path.join(ROOT, "course", "*", "*.md"))):
         text = open(path, encoding="utf-8").read()
@@ -65,7 +126,6 @@ with tempfile.TemporaryDirectory() as tmp:
                 continue
             r = subprocess.run([exe], input=given, capture_output=True, text=True, timeout=10)
             # spaces at the end of a line cannot be seen on the page, so they are not compared
-            same = lambda t: [ln.rstrip() for ln in t.rstrip("\n").split("\n")]
             if out is not None and same(r.stdout) != same(out):
                 print("%s: prints\n%s\nbut the lesson shows\n%s" % (where, r.stdout, out)); bad += 1
 print("%d examples checked, %d wrong" % (n, bad))

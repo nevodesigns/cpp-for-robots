@@ -126,9 +126,9 @@ pre code { background: none; padding: 0; font-size: 1em; }
 :root[data-theme="dark"] .tok-k { color: #c49bff; } :root[data-theme="dark"] .tok-t { color: #7cb7ff; } :root[data-theme="dark"] .tok-s { color: #f0b46b; } :root[data-theme="dark"] .tok-n { color: #6fd7ae; } :root[data-theme="dark"] .tok-p { color: #ff9a8b; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tok-k { color: #c49bff; } :root:not([data-theme="light"]) .tok-t { color: #7cb7ff; } :root:not([data-theme="light"]) .tok-s { color: #f0b46b; } :root:not([data-theme="light"]) .tok-n { color: #6fd7ae; } :root:not([data-theme="light"]) .tok-p { color: #ff9a8b; } }
 
-.runnable { border: 1px solid var(--line); border-radius: 10px; margin: 18px 0 0; overflow: hidden; background: var(--card); }
-.runnable .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: var(--dim); }
-.runnable pre { margin: 0; border-radius: 0; background: var(--card); }
+.runnable, .codefile { border: 1px solid var(--line); border-radius: 10px; margin: 18px 0 0; overflow: hidden; background: var(--card); }
+.runnable .bar, .codefile .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: var(--dim); }
+.runnable pre, .codefile pre { margin: 0; border-radius: 0; background: var(--card); }
 .runnable pre code[contenteditable] { outline: none; display: block; }
 .run { font: inherit; font-family: var(--sans); font-size: 13.5px; font-weight: 600; background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 5px 14px; cursor: pointer; }
 .run:disabled { opacity: .6; cursor: wait; }
@@ -140,7 +140,7 @@ pre code { background: none; padding: 0; font-size: 1em; }
 .stdin textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 14px; color: var(--ink); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; resize: vertical; }
 .stdin textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .output { border: 1px solid var(--line); border-top: none; border-radius: 0 0 10px 10px; margin: -1px 0 18px; background: var(--panel); }
-.runnable + .output { border-radius: 0 0 10px 10px; }
+.runnable + .output, .codefile + .output { border-radius: 0 0 10px 10px; }
 .output .olabel { font-size: 12px; color: var(--dim); padding: 8px 14px 0; }
 .output pre { margin: 0; background: none; padding: 4px 14px 12px; }
 .hint-edit { font-size: 13.5px; color: var(--dim); margin: -8px 0 18px; }
@@ -197,3 +197,6 @@ details.solution[open] summary { margin-bottom: 8px; }
 .scene .over { color: var(--warn-line); }
 .scene .stage { position: relative; background: var(--panel); }
 .scene .stage canvas { display: block; }
+.codefile { margin: 18px 0; }
+.codefile + .output { margin-top: -19px; }
+.codefile.term pre { background: var(--panel); }
