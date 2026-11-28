@@ -363,5 +363,85 @@
     }
   };
 
+  // ---- lesson 1.8: a control loop moves in fixed steps, and can only stop at the end of one ----
+  // Runs the lesson's loop, while (position_m < target_m) position_m += speed * dt, with the same doubles.
+  function loopSteps(s) {
+    var p = 0, out = [];
+    while (p < s.target && out.length < 2000) { p += s.speed * s.dt; out.push(p); }
+    return out;
+  }
+  // where the robot is at a point t (0 to 1) of the animation: it moves smoothly from tick to tick
+  function loopAt(st, t) {
+    var f = t * st.length, k = Math.floor(f);
+    if (k >= st.length) return { x: st[st.length - 1] || 0, shown: st.length };
+    var a = k ? st[k - 1] : 0;
+    return { x: a + (st[k] - a) * (f - k), shown: k };
+  }
+  S.steps = {
+    title: "A control loop, one tick at a time",
+    animate: true,
+    aspect: 0.46,
+    duration: function (s) { return Math.max(900, Math.min(6000, loopSteps(s).length * 280)); },
+    camera3d: { position: [0.4, -2.6, 1.5], target: [1.4, 0, 0.1] },
+    controls: [
+      { key: "speed", label: "speed", min: 0.1, max: 1.0, step: 0.1, value: 0.3, unit: "m/s", digits: 1 },
+      { key: "dt", label: "dt", min: 0.1, max: 2.0, step: 0.1, value: 1.0, unit: "s", digits: 1 },
+      { key: "target", label: "target", min: 0.5, max: 4.0, step: 0.1, value: 1.0, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var st = loopSteps(s), end = st[st.length - 1], past = end - s.target;
+      return "each tick moves speed &times; dt = " + (+(s.speed * s.dt).toFixed(3)) + " m &nbsp; ticks: <b>" + st.length + "</b> &nbsp; ended at <b>" +
+        (+end.toFixed(3)) + " m</b>" + (past > 1e-9 ? ", <span class=\"over\">" + (+past.toFixed(3)) + " m past the target</span>" : ", exactly on the target");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var st = loopSteps(s), at = loopAt(st, s.t), span = 4.6, pad = 36, u = (w - 2 * pad) / span, y = h * 0.62;
+      function X(x) { return pad + x * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(span), y); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var i = 0; i <= 4; i++) { ctx.fillRect(X(i) - 1, y, 2, 8); ctx.fillText(i + " m", X(i), y + 24); }
+      // the target
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(s.target), y - h * 0.42); ctx.lineTo(X(s.target), y); ctx.stroke();
+      ctx.fillStyle = th.ink; ctx.fillText("target", X(s.target), y - h * 0.42 - 6);
+      // one mark per tick, where the loop's body left the robot
+      for (var k = 0; k < at.shown; k++) {
+        ctx.fillStyle = st[k] > s.target + 1e-9 ? "#c2412d" : th.accent;
+        ctx.beginPath(); ctx.arc(X(st[k]), y, 4, 0, 7); ctx.fill();
+      }
+      var bw = Math.max(30, 0.56 * u), bh = bw * 0.4, wr = bw * 0.17, nose = X(at.x);
+      ctx.fillStyle = th.ink; ctx.fillRect(nose - bw, y - wr * 2 - bh, bw, bh);
+      [nose - bw * 0.8, nose - bw * 0.2].forEach(function (cx) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(cx, y - wr, wr, 0, 7); ctx.fill(); });
+      ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.fillText("the front of the robot is its position; a dot is the end of each tick", pad, 20);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 5));
+      var post = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.6, 12), new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.4, roughness: 0.4 }));
+      post.rotation.x = Math.PI / 2; post.castShadow = true; scene.add(post);
+      var flag = new T.Mesh(new T.BoxGeometry(0.004, 0.16, 0.1), new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }));
+      flag.castShadow = true; scene.add(flag);
+      var line = new T.Mesh(new T.PlaneGeometry(0.02, 1.3), new T.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.8 }));
+      line.position.z = 0.0015; scene.add(line);
+      var marks = new T.InstancedMesh(new T.CylinderGeometry(0.022, 0.022, 0.006, 20), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 2000);
+      marks.castShadow = false; marks.receiveShadow = true; scene.add(marks);
+      var rover = makeRover(T, th.accent);
+      scene.add(rover.group);
+      return { rover: rover, post: post, flag: flag, line: line, marks: marks, accent: new T.Color(th.accent), over: new T.Color("#c2412d"), m: new T.Matrix4(), q: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2) };
+    },
+    update3d: function (h, s, T) {
+      var st = loopSteps(s), at = loopAt(st, s.t);
+      h.post.position.set(s.target, 0.55, 0.3); h.flag.position.set(s.target, 0.63, 0.55); h.line.position.x = s.target;
+      for (var k = 0; k < at.shown; k++) {
+        h.m.compose(new T.Vector3(st[k], 0, 0.004), h.q, new T.Vector3(1, 1, 1));
+        h.marks.setMatrixAt(k, h.m);
+        h.marks.setColorAt(k, st[k] > s.target + 1e-9 ? h.over : h.accent);
+      }
+      h.marks.count = at.shown;
+      h.marks.instanceMatrix.needsUpdate = true;
+      if (h.marks.instanceColor) h.marks.instanceColor.needsUpdate = true;
+      var cx = at.x - OB_NOSE;   // the robot's position is its front bumper
+      h.rover.group.position.x = cx;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = cx / h.rover.radius; });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

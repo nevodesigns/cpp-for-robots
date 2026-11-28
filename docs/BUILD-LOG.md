@@ -62,3 +62,13 @@ Its demo, `obstacle`, is the stop, slow or drive chain itself: the robot on the 
 Fixed on the way: a table cell could not hold a `|`, so `||` broke the table of logical operators. Cells now accept `\|`.
 
 The owner approved installing text-to-cad. Only its `cad` command was installed, with `uv tool install cad` (0.11.19), and its telemetry was turned off with `cad telemetry off`. Its plugins for agent apps were not installed, since the course only needs the command.
+
+## 28 November 2026: lesson 1.8, loops
+
+Lesson 1.8 teaches `while` through a control loop (move speed times `dt` each tick until the target is reached), why a loop in fixed steps stops past its target, `for` and counting from 0, `do` ... `while` to ask until the input is good (keeping lesson 1.7's promise, and checking `std::cin.eof()` so a run-out input cannot loop for ever), `while (std::cin >> reading)` to read everything, `continue` to skip sensor readings with no echo, `break` to stop at the first obstacle, and nested loops printing a grid map. 7 runnable examples, all checked (50 across the course).
+
+Its demo, `steps`, runs the lesson's loop in the page with the same doubles: sliders for speed, `dt` and the target, a mark on the track at the end of every tick (red once past the target), and Play drives the robot through the ticks.
+
+Caught on the way: a task's solution said the battery loop prints "31 or 32". Running it gives 31, because after 31 subtractions of 0.05 the voltage is 11.04999..., so the solution now says 31 and explains why.
+
+Also added `docs/HANDOFF.md`: the owner's rules, how to work, and where things stand, so anyone can carry on from the repository alone.
