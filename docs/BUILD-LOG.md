@@ -349,3 +349,13 @@ Caught on the way: a task's solution about rolling on a slope argued itself into
 Lesson 7.5 keeps lesson 7.4's promise to deal with gimbal lock. It teaches axis-angle (Euler's rotation theorem), the unit quaternion `(cos θ/2, axis sin θ/2)` and why `q` and `-q` are the same rotation, rotating a vector with two cross products, the quaternion product composing rotations right to left (lesson 7.4's camera direction comes out the same as with matrices), the conjugate as the inverse, following a gyroscope by multiplying small turns on the right and normalising (135 degrees after 1.5 s at 90 degrees a second), `yaw_of` for showing only, gyro bias and drift (Part 10 will correct it), slerp, and when to use each form. 2 runnable examples, all checked (200 across the course).
 
 Its demo, `quat`, turns the robot, lifted clear of the floor, by one quaternion: sliders for the axis's direction and elevation and the angle, the axis drawn through the robot with an arrowhead, a see-through copy where it started, and Play turning it smoothly. The 2D view shows the robot's x, y and z axes from above, the side and the front, with the axis dashed.
+
+## 29 November 2026: lesson 7.6, a small maths library, then Eigen; Part 7 complete
+
+Lesson 7.6 gathers Part 7's hand-written types and does the same jobs with Eigen: `Vector3d`, `Matrix3d` and `AngleAxisd` (lesson 7.4's camera in four lines), `Isometry3d` transforms (lesson 7.3's lidar chain, now 0.3 m up, and its inverse), `Quaterniond` with slerp and the `(w, x, y, z)` constructor order, sensor calibration by least squares with `colPivHouseholderQr().solve()`, Eigen's `auto` trap (expression templates), and Eigen in CMake with `find_package(Eigen3)`. 3 runnable examples, all checked (203 across the course). It has no demo.
+
+New in the tools: Eigen. The checker compiles with `-I/usr/include/eigen3`, the website's workflow installs `libeigen3-dev`, and the Run button asks the Compiler Explorer service for its Eigen 3.4.0 library whenever an example includes `<Eigen/...>`; checked on the service first.
+
+Caught by the checker: all three Eigen outputs were first typed as guesses; each was replaced by the output of the exact code in the lesson, and the prose quoting the leftover of `cos 90°` was updated. A task's answer said the calibration's largest error was about 5 mm; it is 4.4 mm, run and corrected.
+
+Part 7 (6 lessons) is complete. Next is Part 8, How robots move: kinematics.

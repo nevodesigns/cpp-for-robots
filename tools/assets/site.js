@@ -40,7 +40,8 @@
       var body = {
         source: code.innerText,
         options: { userArguments: "-std=c++17 -O1 -Wall -pedantic-errors -pthread", executeParameters: { args: [], stdin: (function () { var t = box.querySelector(".stdin textarea"); return t ? t.value + "\n" : ""; })() },
-          compilerOptions: { executorRequest: true }, filters: { execute: true }, tools: [], libraries: [] },
+          compilerOptions: { executorRequest: true }, filters: { execute: true }, tools: [],
+          libraries: /#include\s*<Eigen\//.test(code.innerText) ? [{ id: "eigen", version: "340" }] : [] },   // Eigen, for the lessons that use it
         lang: "c++", allowStoreCodeDebug: false
       };
       fetch("https://godbolt.org/api/compiler/g132/compile", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(body) })

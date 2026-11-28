@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as tmp:
             n += 1
             src, exe = os.path.join(tmp, "a.cpp"), os.path.join(tmp, "a.out")
             open(src, "w").write(code + "\n")
-            c = subprocess.run(["g++", "-std=c++17", "-Wall", "-pedantic-errors", "-pthread", src, "-o", exe], capture_output=True, text=True)
+            c = subprocess.run(["g++", "-std=c++17", "-Wall", "-pedantic-errors", "-pthread", "-I/usr/include/eigen3", src, "-o", exe], capture_output=True, text=True)
             where = "%s:%d" % (os.path.relpath(path, ROOT), line)
             if fails:
                 if c.returncode == 0:
