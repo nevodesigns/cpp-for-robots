@@ -40,7 +40,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3 (3.1 to 3.5) is complete and live. Part 4: 4.1 to 4.3 written. Next: 4.4 unique_ptr and shared_ptr. Then Parts 5 and 6 as `PLAN.md` lists, then the robotics parts.
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3 (3.1 to 3.5) is complete and live. Part 4: 4.1 to 4.4 written. Next: 4.5 Moving instead of copying. Then Parts 5 and 6 as `PLAN.md` lists, then the robotics parts.
 - Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). Part 4 must come back to how long things live (2.5's dangling reference) explain `this` as a pointer (3.3), show the case a virtual destructor saves and store different sensors in one owning container with `std::unique_ptr` (3.5, 4.2), and let a robot own its sensor (3.5). 5.4 must show `std::optional` as the safer "not found" (4.2). 6.2 and 6.3 build on 3.5's fake sensor. Part 5 must show catching the errors that `at`, `std::stod` and a constructor's `throw` raise (2.1, 2.2, 3.2). 6.6 must use fixed-size types such as `std::int32_t` (4.1). Add any new one here.
 - The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4), `ramp` (3.1), `heading` (3.2), `frames` (3.3), `diffdrive` (3.4), `sensors` (3.5), `rear` (4.2) and `guard` (4.3).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.
