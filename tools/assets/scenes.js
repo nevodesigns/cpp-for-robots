@@ -3166,5 +3166,83 @@
     }
   };
 
+  // ---- lesson 9.4: windup, driving 1 m up a 10% slope with PID (3, 2, 0.5) ----
+  var AW_T = 10;
+  function awRun(s) {   // lesson 9.4's robot and Pid, exactly
+    var m = 12 + s.load, x = 0, v = 0, rr = 0.02 * m * 9.81, g = m * 9.81 * 0.1, kp = 3, ki = 2, kd = 0.5;
+    var integral = 0, prev = 0, first = true, out = [{ t: 0, x: 0, u: 0, i: 0 }], peak = 0;
+    for (var n = 0; n < AW_T * 100; n++) {
+      var e = 1 - x, rate = first ? 0 : (e - prev) / 0.01; first = false; prev = e;
+      var trial = kp * e + ki * (integral + e * 0.01) + kd * rate;
+      var pinned = (trial >= 1 && e > 0) || (trial <= -1 && e < 0);
+      if (!s.anti || !pinned) integral += e * 0.01;
+      var u = Math.max(-1, Math.min(1, kp * e + ki * integral + kd * rate));
+      var push = 60 * u - g, f = push - 40 * v - (v > 1e-9 ? rr : (v < -1e-9 ? -rr : 0));
+      if (Math.abs(v) < 1e-9 && Math.abs(push) <= rr) f = 0;
+      v += f / m * 0.01; x += v * 0.01; peak = Math.max(peak, x);
+      out.push({ t: (n + 1) * 0.01, x: x, u: u, i: ki * integral });
+    }
+    out.peak = peak;
+    return out;
+  }
+  S.windup = {
+    title: "When the integral keeps asking",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 7000; },
+    camera3d: { position: [0.6, -2.6, 1.5], target: [1.6, 0, 0.25] },
+    controls: [
+      { key: "anti", label: "anti-windup (0 off, 1 on)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "load", label: "load on board", min: 0, max: 20, step: 1, value: 0, unit: "kg" }
+    ],
+    readout: function (s) {
+      var run = awRun(s), now = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + now.t.toFixed(1) + " s &nbsp; command " + now.u.toFixed(2) + (Math.abs(now.u) >= 1 ? " (at its limit)" : "") +
+        " &nbsp; I term " + now.i.toFixed(2) + " &nbsp; overshoot <b>" + (100 * Math.max(0, run.peak - 1)).toFixed(1) + " cm</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = awRun(s), k = Math.round(s.t * (run.length - 1)), gx = 50, gy = 14, gw = w - gx - 16, gh = h * 0.62;
+      function X(t) { return gx + t / AW_T * gw; } function Y(x) { return gy + gh - x / 1.8 * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0, 0.5, 1, 1.5].forEach(function (v) { ctx.fillText(v + " m", gx - 4, Y(v) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= AW_T; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, Y(1)); ctx.lineTo(gx + gw, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText("the target: 1 m", gx + 6, Y(1) - 5);
+      // the I term's share of the command, on the same scale as metres (1 = full power)
+      ctx.strokeStyle = "#c98a12"; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { var yi = Y(Math.max(0, Math.min(1.8, run[j].i))); if (j) ctx.lineTo(X(run[j].t), yi); else ctx.moveTo(X(0), yi); } ctx.stroke();
+      ctx.fillStyle = "#c98a12"; ctx.textAlign = "right"; ctx.fillText("I term (1 = full power)", gx + gw - 4, gy + 12);
+      ctx.fillStyle = th.accent; ctx.fillText("distance", gx + gw - 4, gy + 26);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { if (i) ctx.lineTo(X(run[i].t), Y(run[i].x)); else ctx.moveTo(X(0), Y(0)); } ctx.stroke();
+      var u = (w - 40) / 2.2, x0 = 20, ty = h - 14;
+      ctx.save(); ctx.translate(x0, ty); ctx.rotate(-0.12);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(2 * u, 0); ctx.stroke();
+      ctx.fillStyle = "#c2412d"; ctx.fillRect(u - 1, -24, 2, 24);
+      var cx = run[k].x * u; ctx.fillStyle = th.ink; ctx.fillRect(cx - 0.56 * u, -16, 0.56 * u, 12);
+      if (s.load > 0) { ctx.fillStyle = "#a88b62"; var cs = 6 + s.load * 0.6; ctx.fillRect(cx - 0.36 * u, -16 - cs, cs * 1.2, cs); }
+      ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      var world = new T.Group(); scene.add(world);
+      world.add(makeTrack(T, th, 3));
+      var line = new T.Mesh(new T.PlaneGeometry(0.03, 1.3), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(LP_X0 + 1 + OB_NOSE, 0, 0.002); world.add(line);
+      var rover = makeRover(T, th.accent); world.add(rover.group);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var crate = new T.Mesh(new Rounded(1, 1, 1, 3, 0.06), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      crate.castShadow = true; rover.group.add(crate);
+      world.rotation.y = -Math.atan(0.1); world.position.z = 0.2;
+      return { rover: rover, crate: crate };
+    },
+    update3d: function (h, s) {
+      var run = awRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.rover.group.position.x = LP_X0 + r.x; h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
+      var size = 0.05 + s.load * 0.009;
+      h.crate.visible = s.load > 0; h.crate.scale.set(size * 1.2, size * 1.2, size); h.crate.position.set(-0.04, 0, 0.28 + size / 2);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
