@@ -201,3 +201,11 @@ Caught on the way:
 Lesson 4.4 keeps three promises from lessons 3.5 and 4.2: the case a virtual destructor saves (a `Lidar` destroyed through a `unique_ptr<DistanceSensor>`, whose destructor stops its spinning motor only because the base destructor is virtual), a container that owns different kinds of sensor (`std::vector<std::unique_ptr<DistanceSensor>>`), and a robot that owns its sensor. It teaches `std::unique_ptr` and `std::make_unique`, a factory function choosing the kind from a configuration word, `std::move` for handing ownership on (fully explained in 4.5), `std::shared_ptr` with its use count (and why to prefer `unique_ptr`), and the split between owning and only using. 5 runnable examples, all checked (142 across the course). It has no demo.
 
 Found on the way: GCC's `-Wall` does not warn when a polymorphic base class lacks a virtual destructor and objects are destroyed through it by a `unique_ptr`. `-Wnon-virtual-dtor` does, at the class; the lesson quotes its message.
+
+## 28 November 2026: lesson 4.5, moving instead of copying; Part 4 complete
+
+Lesson 4.5 keeps lesson 4.4's promise to explain `std::move`. Through a 921,600-byte camera frame with a copy constructor and a move constructor that count, it shows copy elision on return (no copy, no move), a copy for a named value still in use, and a move with `std::move`, then what moving does and what is left behind, when C++ moves by itself, why `return std::move(local);` is worse (GCC's `-Wpessimizing-move`, quoted from a real compile), the move constructor with `&&` and `noexcept` (and why `std::vector` needs the `noexcept`), the rule of zero for moves, taking by value and moving into place, and `emplace_back`. 2 runnable examples, all checked (144 across the course). It has no demo.
+
+The counts in the first example were checked at -O0 and -O1, since copy elision of a named local is allowed but not required: GCC elides it at both.
+
+Part 4 (5 lessons) is complete. Next is Part 5, The standard library.
