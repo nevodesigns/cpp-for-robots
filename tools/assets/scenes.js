@@ -2304,5 +2304,77 @@
     }
   };
 
+  // ---- lesson 7.3: three frames, map, robot and lidar, chained by transforms ----
+  var CH_ROBOT = [2.5, 2.2], CH_MOUNT = 0.15;
+  function chFrames(s) {
+    var h = s.heading * Math.PI / 180, m = s.mount * Math.PI / 180;
+    var lx = CH_ROBOT[0] + Math.cos(h) * CH_MOUNT, ly = CH_ROBOT[1] + Math.sin(h) * CH_MOUNT, la = h + m;
+    var pr = { x: CH_MOUNT + Math.cos(m) * s.seen, y: Math.sin(m) * s.seen };                 // the point in the robot frame
+    var pw = { x: lx + Math.cos(la) * s.seen, y: ly + Math.sin(la) * s.seen };                // on the map
+    return { h: h, lx: lx, ly: ly, la: la, pr: pr, pw: pw };
+  }
+  var CH_X = "#c2412d", CH_Y = "#0b7a5c";
+  S.chain = {
+    title: "Map, robot and lidar frames",
+    aspect: 0.62,
+    camera3d: { position: [2.4, -3.0, 4.6], target: [2.6, 2.2, 0] },
+    controls: [
+      { key: "heading", label: "robot heading", min: -180, max: 180, step: 5, value: 90, unit: "deg" },
+      { key: "mount", label: "lidar turned on its mount", min: -180, max: 180, step: 15, value: 180, unit: "deg" },
+      { key: "seen", label: "point ahead of the lidar", min: 0.2, max: 2.0, step: 0.05, value: 1.0, unit: "m", digits: 2 }
+    ],
+    readout: function (s) {
+      var f = chFrames(s);
+      function v(p) { return "(" + fmt(p.x) + ", " + fmt(p.y) + ")"; }
+      return "p_lidar = (" + fmt(s.seen) + ", 0) &nbsp; &rarr; robot_from_lidar &rarr; p_robot = " + v(f.pr) + " &nbsp; &rarr; world_from_robot &rarr; <b>p_world = " + v(f.pw) + "</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y, f = chFrames(s);
+      function triad(x, y, a, len, label) {
+        [[0, CH_X], [Math.PI / 2, CH_Y]].forEach(function (q) {
+          ctx.strokeStyle = q[1]; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X(x), Y(y));
+          ctx.lineTo(X(x + Math.cos(a + q[0]) * len), Y(y + Math.sin(a + q[0]) * len)); ctx.stroke();
+        });
+        ctx.fillStyle = th.ink; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillText(label, X(x) + 6, Y(y) + 14);
+      }
+      drawRoverTop(ctx, X(CH_ROBOT[0]), Y(CH_ROBOT[1]), f.h, Math.max(9, R.u * 0.2), th);
+      triad(0.6, 0.6, 0, 0.8, "map (its origin is the corner)");
+      triad(CH_ROBOT[0], CH_ROBOT[1], f.h, 0.6, "robot");
+      triad(f.lx, f.ly, f.la, 0.4, "lidar");
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "#c98a12"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(f.lx), Y(f.ly)); ctx.lineTo(X(f.pw.x), Y(f.pw.y)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(f.pw.x), Y(f.pw.y), 6, 0, 7); ctx.fill();
+      ctx.textAlign = "left"; ctx.fillStyle = CH_X; ctx.fillText("x axes", X(ROOM_W) + 10, Y(ROOM_H) + 14); ctx.fillStyle = CH_Y; ctx.fillText("y axes", X(ROOM_W) + 10, Y(ROOM_H) + 30);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      function mat(c) { return new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.5 }); }
+      function triad() { return [floorBar(T, mat(CH_X), 0.035), floorBar(T, mat(CH_Y), 0.035)]; }
+      var tw = triad(), tr = triad(), tl = triad(); tw.concat(tr, tl).forEach(function (b) { scene.add(b); });
+      tw[0].setEnds(0.6, 0.6, 1.4, 0.6, 0.005); tw[1].setEnds(0.6, 0.6, 0.6, 1.4, 0.005);   // the map's axes, drawn in from the corner so the wall does not hide them
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      // the lidar on its bracket: a dark puck with a lit window, 15 cm ahead of the robot's centre
+      var lid = new T.Group(), dark = new T.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.3 });
+      var puck = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.06, 32), dark); puck.rotation.x = Math.PI / 2; lid.add(puck);
+      var nose = new T.Mesh(new T.BoxGeometry(0.03, 0.02, 0.02), new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.5 }));
+      nose.position.x = 0.05; lid.add(nose); lid.traverse(function (o) { o.castShadow = true; }); scene.add(lid);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.007, 0.007, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      var dot = new T.Mesh(new T.SphereGeometry(0.05, 20, 14), new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 })); scene.add(dot);
+      return { rover: rover, tr: tr, tl: tl, lid: lid, beam: beam, dot: dot };
+    },
+    update3d: function (h, s) {
+      var f = chFrames(s), z = 0.36;
+      h.rover.group.position.set(CH_ROBOT[0], CH_ROBOT[1], 0); h.rover.group.rotation.z = f.h;
+      // the robot's axes drawn just above its deck, the lidar's above the lidar, so the body does not hide them
+      h.tr[0].setEnds(CH_ROBOT[0], CH_ROBOT[1], CH_ROBOT[0] + Math.cos(f.h) * 0.7, CH_ROBOT[1] + Math.sin(f.h) * 0.7, 0.29);
+      h.tr[1].setEnds(CH_ROBOT[0], CH_ROBOT[1], CH_ROBOT[0] - Math.sin(f.h) * 0.7, CH_ROBOT[1] + Math.cos(f.h) * 0.7, 0.29);
+      h.tl[0].setEnds(f.lx, f.ly, f.lx + Math.cos(f.la) * 0.45, f.ly + Math.sin(f.la) * 0.45, 0.4);
+      h.tl[1].setEnds(f.lx, f.ly, f.lx - Math.sin(f.la) * 0.45, f.ly + Math.cos(f.la) * 0.45, 0.4);
+      h.lid.position.set(f.lx, f.ly, z); h.lid.rotation.z = f.la;
+      h.beam.scale.set(s.seen, 1, 1); h.beam.rotation.z = f.la; h.beam.position.set((f.lx + f.pw.x) / 2, (f.ly + f.pw.y) / 2, z);
+      h.dot.position.set(f.pw.x, f.pw.y, z);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

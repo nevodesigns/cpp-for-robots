@@ -327,3 +327,11 @@ Lesson 7.2 teaches polar and Cartesian forms (a lidar reading into a point), the
 Its demo, `rotate`, ray-casts a real scan for the robot at any heading in lesson 2.1's room. The 2D view shows the scan in the robot's own frame beside the map with the points placed by position plus R times p; switching the rotation off places them by position plus p, in red, off the walls. The 3D view shows the same points on the room's walls and crates.
 
 Caught by the checker: the rotation example's recorded output had the stray `-0` on the wrong line; the real output is recorded and the sentence about it corrected.
+
+## 29 November 2026: lesson 7.3, transforms: rotate, then move
+
+Lesson 7.3 keeps lesson 7.2's promise to add translation. It teaches a transform as a rotation and a translation applied in that order, the `a_from_b` naming habit that makes chains check themselves, a `Transform2` with application and composition, a lidar mounted 15 cm forward and facing backwards chained through `robot_from_lidar` and `world_from_robot` (step by step and in one composed transform, giving the same point), the inverse (move back, then rotate back), the 3 by 3 homogeneous matrix and why directions get a 0 where points get a 1, and a robot as a tree of frames, ROS 2's tf. 1 runnable example, all checked (197 across the course).
+
+Its demo, `chain`, shows the map's, the robot's and the lidar's frames, each with x (red) and y (green) axes, with sliders for the robot's heading, the lidar's turn on its mount, and the distance of the point the lidar sees; the readout follows the point through `robot_from_lidar` and `world_from_robot`. In 3D the lidar is a puck on its bracket with a beam to the point.
+
+Caught on the way: the title, written in quotes because it has a colon, showed the quotes on the page; the lesson header does not need them. In 3D the map's axes at the corner were hidden behind the room's near wall, and the robot's and lidar's axes under the robot's body; they were moved in from the corner and drawn above the body.
