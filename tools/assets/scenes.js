@@ -3044,7 +3044,7 @@
     duration: function () { return 6000; },
     camera3d: { position: [0.6, -2.6, 1.4], target: [1.6, 0, 0.15] },
     controls: [
-      { key: "kp", label: "proportional gain Kp", min: 0.5, max: 8, step: 0.5, value: 2 },
+      { key: "kp", label: "proportional gain Kp", min: 0.5, max: 8, step: 0.5, value: 2, digits: 1 },
       { key: "load", label: "load on board", min: 0, max: 20, step: 1, value: 0, unit: "kg" }
     ],
     readout: function (s) {
@@ -3090,6 +3090,79 @@
       h.rover.group.position.x = x; h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
       var size = 0.05 + s.load * 0.009;
       h.crate.visible = s.load > 0; h.crate.scale.set(size * 1.2, size * 1.2, size); h.crate.position.set(-0.04, 0, 0.28 + size / 2);
+    }
+  };
+
+  // ---- lesson 9.3: PID, driving 1 m on the flat or holding 1 m on a 10% slope ----
+  function pidRun(s) {   // lesson 9.3's robot and Pid struct, exactly
+    var m = 12, slope = s.job ? 0.1 : 0, x = s.job ? 1 : 0, v = 0, rr = 0.02 * m * 9.81, g = m * 9.81 * slope;
+    var integral = 0, prev = 0, first = true, out = [{ t: 0, x: x, u: 0 }], peak = x;
+    for (var i = 0; i < PC_T * 100; i++) {
+      var e = 1 - x; integral += e * 0.01;
+      var rate = first ? 0 : (e - prev) / 0.01; first = false; prev = e;
+      var u = Math.max(-1, Math.min(1, s.kp * e + s.ki * integral + s.kd * rate));
+      var push = 60 * u - g, f = push - 40 * v - (v > 1e-9 ? rr : (v < -1e-9 ? -rr : 0));
+      if (Math.abs(v) < 1e-9 && Math.abs(push) <= rr) f = 0;
+      v += f / m * 0.01; x += v * 0.01; peak = Math.max(peak, x); out.push({ t: (i + 1) * 0.01, x: x, u: u });
+    }
+    out.peak = peak;
+    return out;
+  }
+  S.pid = {
+    title: "Three ways to look at the error",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 6000; },
+    camera3d: { position: [0.6, -2.6, 1.5], target: [1.6, 0, 0.25] },
+    controls: [
+      { key: "job", label: "job (0 drive 1 m on the flat, 1 hold 1 m on a 10% slope)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "kp", label: "Kp, the error now", min: 0, max: 8, step: 0.5, value: 3, digits: 1 },
+      { key: "ki", label: "Ki, the error added up", min: 0, max: 4, step: 0.5, value: 0, digits: 1 },
+      { key: "kd", label: "Kd, how fast it changes", min: 0, max: 1.5, step: 0.1, value: 0.5, digits: 1 }
+    ],
+    readout: function (s) {
+      var run = pidRun(s), now = run[Math.round(s.t * (run.length - 1))], end = run[run.length - 1].x;
+      return "t = " + now.t.toFixed(1) + " s &nbsp; error " + (1 - now.x).toFixed(3) + " m &nbsp; command " + now.u.toFixed(3) +
+        (Math.abs(now.u) >= 1 ? " (clamped)" : "") + " &nbsp; overshoot <b>" + (100 * Math.max(0, run.peak - 1)).toFixed(1) + " cm</b> &nbsp; ends " +
+        (Math.abs(end - 1) < 0.0005 ? "on the target" : end < 1 ? (100 * (1 - end)).toFixed(1) + " cm short" : (100 * (end - 1)).toFixed(1) + " cm past");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = pidRun(s), k = Math.round(s.t * (run.length - 1)), gx = 50, gy = 14, gw = w - gx - 16, gh = h * 0.62;
+      var lo = s.job ? 0.8 : 0, hi = s.job ? 1.1 : 1.4;
+      function X(t) { return gx + t / PC_T * gw; } function Y(x) { return gy + gh - (x - lo) / (hi - lo) * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      (s.job ? [0.8, 0.9, 1] : [0, 0.5, 1]).forEach(function (v) { ctx.fillText(v + " m", gx - 4, Y(v) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= PC_T; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, Y(1)); ctx.lineTo(gx + gw, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText("the target: 1 m", gx + 6, Y(1) - 5);
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { var cy = gy + gh - 28 - run[j].u * 22; if (j) ctx.lineTo(X(run[j].t), cy); else ctx.moveTo(X(0), cy); } ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.fillText("command (0 dashed)", gx + gw - 4, gy + gh - 56);
+      ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(gx, gy + gh - 28); ctx.lineTo(gx + gw, gy + gh - 28); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { var yy = Y(Math.max(lo, Math.min(hi, run[i].x))); if (i) ctx.lineTo(X(run[i].t), yy); else ctx.moveTo(X(0), yy); } ctx.stroke();
+      // the track below, tilted for the slope (drawn steeper than 10% so it shows)
+      var u = (w - 40) / 2.2, x0 = 20, ty = h - 14, tilt = s.job ? 0.12 : 0;
+      ctx.save(); ctx.translate(x0, ty); ctx.rotate(-tilt);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(2 * u, 0); ctx.stroke();
+      ctx.fillStyle = "#c2412d"; ctx.fillRect(u - 1, -24, 2, 24);
+      ctx.fillStyle = th.ink; ctx.fillRect(run[k].x * u - 0.56 * u, -16, 0.56 * u, 12);
+      ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      var world = new T.Group(); scene.add(world);
+      world.add(makeTrack(T, th, 3));
+      var line = new T.Mesh(new T.PlaneGeometry(0.03, 1.3), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(LP_X0 + 1 + OB_NOSE, 0, 0.002); world.add(line);
+      var rover = makeRover(T, th.accent); world.add(rover.group);
+      return { world: world, rover: rover };
+    },
+    update3d: function (h, s) {
+      var run = pidRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.world.rotation.y = s.job ? -Math.atan(0.1) : 0;      // a real 10% climb
+      h.world.position.z = s.job ? 0.2 : 0;
+      h.rover.group.position.x = LP_X0 + r.x; h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
     }
   };
 
