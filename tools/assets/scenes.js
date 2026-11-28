@@ -212,7 +212,8 @@
     };
     return m;
   }
-  // The room of lessons 1.5 and 1.9: a 6 m by 5 m floor with a one-metre grid and a low wall round it.
+  // The room of lessons 1.5, 1.9 and 2.1: a 6 m by 5 m floor with a one-metre grid and a wall round it,
+  // 0.45 m high, so the lidar (at 0.33 m) sees it.
   function makeRoom(T, scene, th) {
     var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
     floor.receiveShadow = true; floor.position.set(3, 2.5, -0.001); scene.add(floor);
@@ -221,7 +222,7 @@
     scene.add(grid);
     var wall = new T.MeshStandardMaterial({ color: th.dark ? 0x3a4049 : 0xcfcac0, roughness: 0.85 });
     [[ROOM_W / 2, -0.04, ROOM_W + 0.16, 0.08], [ROOM_W / 2, ROOM_H + 0.04, ROOM_W + 0.16, 0.08], [-0.04, ROOM_H / 2, 0.08, ROOM_H], [ROOM_W + 0.04, ROOM_H / 2, 0.08, ROOM_H]].forEach(function (p) {
-      var m = new T.Mesh(new T.BoxGeometry(p[2], p[3], 0.25), wall); m.position.set(p[0], p[1], 0.125); m.castShadow = m.receiveShadow = true; scene.add(m);
+      var m = new T.Mesh(new T.BoxGeometry(p[2], p[3], 0.45), wall); m.position.set(p[0], p[1], 0.225); m.castShadow = m.receiveShadow = true; scene.add(m);
     });
   }
   // the plan of that room in 2D: returns functions from metres to pixels
@@ -547,6 +548,122 @@
       h.rover.group.position.set(pose.x, pose.y, 0);
       h.rover.group.rotation.z = pose.head;
     }
+  };
+
+  // ---- lesson 2.1: a lidar scan is a vector of 360 distances; the index is the angle ----
+  // The robot sits in the room of lesson 1.5 facing +x. Each reading is a real ray cast against
+  // the walls, two crates and a pillar, at the lidar's height.
+  var LD_POS = [2.4, 2.2], LD_MAX = 8;
+  var LD_BOXES = [[3.7, 2.35, 0.6, 0.5], [0.9, 3.9, 0.8, 0.45]];   // centre x, centre y, size x, size y
+  var LD_PILLAR = [3.4, 0.9, 0.22];                                 // centre x, centre y, radius
+  function rayBox(ox, oy, dx, dy, b) {   // the slab method: distance along the ray to an axis-aligned box, or Infinity
+    var lo = -Infinity, hi = Infinity, o = [ox, oy], d = [dx, dy], mn = [b[0] - b[2] / 2, b[1] - b[3] / 2], mx = [b[0] + b[2] / 2, b[1] + b[3] / 2];
+    for (var k = 0; k < 2; k++) {
+      if (Math.abs(d[k]) < 1e-12) { if (o[k] < mn[k] || o[k] > mx[k]) return Infinity; continue; }
+      var t1 = (mn[k] - o[k]) / d[k], t2 = (mx[k] - o[k]) / d[k];
+      lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+    }
+    return hi >= Math.max(lo, 0) && lo > 0 ? lo : Infinity;
+  }
+  function rayCircle(ox, oy, dx, dy, c) {
+    var fx = ox - c[0], fy = oy - c[1], b = fx * dx + fy * dy, q = fx * fx + fy * fy - c[2] * c[2], disc = b * b - q;
+    if (disc < 0) return Infinity;
+    var t = -b - Math.sqrt(disc);
+    return t > 0 ? t : Infinity;
+  }
+  var LD_SCAN = null;
+  function lidarScan() {
+    if (LD_SCAN) return LD_SCAN;
+    LD_SCAN = [];
+    for (var i = 0; i < 360; i++) {
+      var a = i * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), ox = LD_POS[0], oy = LD_POS[1];
+      var t = Math.min(dx > 0 ? (ROOM_W - ox) / dx : dx < 0 ? -ox / dx : Infinity, dy > 0 ? (ROOM_H - oy) / dy : dy < 0 ? -oy / dy : Infinity);
+      LD_BOXES.forEach(function (b) { t = Math.min(t, rayBox(ox, oy, dx, dy, b)); });
+      t = Math.min(t, rayCircle(ox, oy, dx, dy, LD_PILLAR), LD_MAX);
+      LD_SCAN.push(Math.round(t * 1000) / 1000);   // a real lidar reports to the millimetre
+    }
+    return LD_SCAN;
+  }
+  function lidarNearest() { var s = lidarScan(), k = 0; for (var i = 1; i < 360; i++) if (s[i] < s[k]) k = i; return k; }
+  S.lidar = {
+    title: "A lidar scan: 360 readings, one per degree",
+    aspect: 0.62,
+    camera3d: { position: [1.0, -2.6, 4.4], target: [2.8, 2.3, 0] },
+    controls: [{ key: "index", label: "index i", min: 0, max: 359, step: 1, value: 90 }],
+    readout: function (s) {
+      var sc = lidarScan(), k = lidarNearest();
+      return "scan[" + s.index + "] = <b>" + sc[s.index].toFixed(3) + " m</b>, the ray at " + s.index + "&deg; &nbsp; &nbsp; nearest: scan[" + k + "] = " + sc[k].toFixed(3) + " m &nbsp; &nbsp; scan.size() = 360";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var sc = lidarScan(), k = lidarNearest();
+      // the room on the left, the scan as a plot on the right
+      var rw = w * 0.5, pad = 26, u = Math.min((rw - 2 * pad) / ROOM_W, (h - 2 * pad) / ROOM_H), ox = pad, oy = (h + ROOM_H * u) / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(ROOM_H), ROOM_W * u, ROOM_H * u);
+      ctx.fillStyle = th.dim;
+      LD_BOXES.forEach(function (b) { ctx.fillRect(X(b[0] - b[2] / 2), Y(b[1] + b[3] / 2), b[2] * u, b[3] * u); });
+      ctx.beginPath(); ctx.arc(X(LD_PILLAR[0]), Y(LD_PILLAR[1]), LD_PILLAR[2] * u, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.25; ctx.strokeStyle = th.accent; ctx.lineWidth = 1;
+      for (var i = 0; i < 360; i += 2) {
+        var a = i * Math.PI / 180; ctx.beginPath(); ctx.moveTo(X(LD_POS[0]), Y(LD_POS[1]));
+        ctx.lineTo(X(LD_POS[0] + Math.cos(a) * sc[i]), Y(LD_POS[1] + Math.sin(a) * sc[i])); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.fillStyle = th.accent;
+      for (var j = 0; j < 360; j++) { var b2 = j * Math.PI / 180; ctx.fillRect(X(LD_POS[0] + Math.cos(b2) * sc[j]) - 1, Y(LD_POS[1] + Math.sin(b2) * sc[j]) - 1, 2, 2); }
+      function ray(idx, col, wdt) {
+        var a = idx * Math.PI / 180; ctx.strokeStyle = col; ctx.lineWidth = wdt; ctx.beginPath(); ctx.moveTo(X(LD_POS[0]), Y(LD_POS[1]));
+        ctx.lineTo(X(LD_POS[0] + Math.cos(a) * sc[idx]), Y(LD_POS[1] + Math.sin(a) * sc[idx])); ctx.stroke();
+      }
+      ray(k, "#c2412d", 2); ray(s.index, th.ink, 2.5);
+      drawRoverTop(ctx, X(LD_POS[0]), Y(LD_POS[1]), 0, Math.max(8, u * 0.2), th);
+      // the plot: index along the bottom, distance up the side
+      var px = rw + 30, pw = w - px - 14, py = 20, ph = h - 58, maxd = 6;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(px, py, pw, ph);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      [0, 90, 180, 270, 359].forEach(function (t) { ctx.fillText(t, px + t / 359 * pw, py + ph + 14); });
+      ctx.fillText("index i (degrees)", px + pw / 2, py + ph + 30);
+      ctx.textAlign = "right"; [0, 2, 4, 6].forEach(function (d) { ctx.fillText(d + " m", px - 4, py + ph - d / maxd * ph + 4); });
+      ctx.fillStyle = th.accent;
+      for (var n = 0; n < 360; n++) { var bh = Math.min(sc[n], maxd) / maxd * ph; ctx.fillRect(px + n / 360 * pw, py + ph - bh, Math.max(1, pw / 360), bh); }
+      function mark(idx, col) { var x = px + idx / 360 * pw; ctx.fillStyle = col; ctx.fillRect(x - 1, py, 3, ph); }
+      mark(k, "#c2412d"); mark(s.index, th.ink);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var crate = new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 });
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      LD_BOXES.forEach(function (b) {
+        var m = new T.Mesh(new Rounded(b[2], b[3], 0.5, 3, 0.015), crate); m.position.set(b[0], b[1], 0.25); m.castShadow = m.receiveShadow = true; scene.add(m);
+      });
+      var pil = new T.Mesh(new T.CylinderGeometry(LD_PILLAR[2], LD_PILLAR[2], 1.2, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0xdedbd2, roughness: 0.7 }));
+      pil.rotation.x = Math.PI / 2; pil.position.set(LD_PILLAR[0], LD_PILLAR[1], 0.6); pil.castShadow = pil.receiveShadow = true; scene.add(pil);
+      // all 360 rays as faint lines, and a point where each one hit
+      var sc = lidarScan(), z = 0.33, lp = [], hp = [];
+      for (var i = 0; i < 360; i++) {
+        var a = i * Math.PI / 180, hx = LD_POS[0] + Math.cos(a) * sc[i], hy = LD_POS[1] + Math.sin(a) * sc[i];
+        lp.push(LD_POS[0], LD_POS[1], z, hx, hy, z); hp.push(hx, hy, z);
+      }
+      var lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(lp, 3));
+      scene.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.18 })));
+      var pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(hp, 3));
+      scene.add(new T.Points(pg, new T.PointsMaterial({ color: new T.Color(th.accent), size: 0.045 })));
+      function beam(col) {
+        var m = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 1, 8), new T.MeshStandardMaterial({ color: new T.Color(col), emissive: new T.Color(col), emissiveIntensity: 0.5 }));
+        scene.add(m); return m;
+      }
+      var chosen = beam(th.dark ? "#ffffff" : "#17191c"), near = beam("#c2412d");
+      var rover = makeRover(T, th.accent);
+      rover.group.position.set(LD_POS[0] - 0.08, LD_POS[1], 0);   // its lidar, 0.08 m ahead of centre, sits on LD_POS
+      scene.add(rover.group);
+      function place(m, idx) {
+        var a = idx * Math.PI / 180, d = sc[idx];
+        m.scale.y = d; m.rotation.set(0, 0, a - Math.PI / 2);
+        m.position.set(LD_POS[0] + Math.cos(a) * d / 2, LD_POS[1] + Math.sin(a) * d / 2, z);
+      }
+      place(near, lidarNearest());
+      return { chosen: chosen, place: place };
+    },
+    update3d: function (h, s) { h.place(h.chosen, s.index); }
   };
 
   if (window.CFR_mountScenes) window.CFR_mountScenes();

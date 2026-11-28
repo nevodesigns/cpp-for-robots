@@ -92,3 +92,9 @@ Fixed on the way: the lesson first said `-Wall` was shown in lesson 1.2, which c
 Part 1 (10 lessons) is complete. Next is Part 2, Organising data.
 
 Correction, the same day: Part 2 already plans references (2.5), several files (2.6) and CMake (2.7), so adding "Several files and CMake" to Part 6 duplicated them. Lessons 1.9 and 1.10 now point to 2.5 and 2.6, and Part 6 keeps one new lesson, 6.1 Using a debugger, with the rest as 6.2 to 6.7. Lesson: read the whole plan before adding to it.
+
+## 28 November 2026: lesson 2.1, arrays and std::vector
+
+Part 2 starts. Lesson 2.1 teaches `std::vector` through a lidar scan: elements, indexes and why they count from 0 (an index is the distance from the first element, which keeps lesson 1.8's promise), `size()`, looping with `std::size_t` (and the sign-compare warning an `int` gives), range-based `for`, finding the nearest obstacle by keeping its index, `push_back` from the input, making a vector of a size, going past the end (undefined behaviour) and `at`, a grid map as a vector of vectors (keeping lesson 1.8's other promise), `std::array` for a fixed size, and `long long` (keeping lesson 1.4's promise). Passing a vector by value is shown and left for 2.5 to improve. 8 runnable examples, all checked (76 across the course).
+
+Its demo, `lidar`, is a robot in the lesson 1.5 room with two crates and a pillar. The 360 readings are real ray casts (walls, crates by the slab method, the pillar as a circle), rounded to the millimetre as a lidar reports them. The 2D view shows the rays over the plan and the scan plotted by index; the 3D view draws every ray and the point it hit, the chosen index as a bright beam, and the nearest reading in red. The room's walls were raised from 0.25 m to 0.45 m so the lidar, at 0.33 m, hits them instead of seeing over them.
