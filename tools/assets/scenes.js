@@ -2094,5 +2094,81 @@
     }
   };
 
+  // ---- lesson 6.7: the whole program, part by part, driving to the wall ----
+  // As main.cpp: a wall 3 m ahead, 100 ticks a second, 0.5 m/s until the reading is below 0.5 m.
+  var PJ_WALL = 3.0, PJ_N = 502;
+  var PJ_RUN = (function () {
+    var x = 0, v = 0, out = [];
+    for (var k = 0; k < PJ_N; k++) {
+      var gap = PJ_WALL - x, cmd = gap < 0.5 ? 0 : 0.5, mm = Math.round(cmd * 1000);
+      var lo = mm & 0xFF, hi = (mm >> 8) & 0xFF, sum = 0x01 ^ 0x04 ^ lo ^ hi ^ lo ^ hi;
+      v = cmd;                                     // the simulated board takes the speed from the frame
+      out.push({ k: k, gap: gap, cmd: cmd, bytes: [0xAA, 0x01, 0x04, lo, hi, lo, hi, sum], v: v });
+      x += v * 0.01;
+    }
+    return out;
+  })();
+  function pjAt(t) { return PJ_RUN[Math.min(PJ_N - 1, Math.floor(t * (PJ_N - 1)))]; }
+  S.project = {
+    title: "The whole program, part by part",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 6000; },
+    camera3d: { position: [0.6, -3.2, 1.8], target: [1.9, 0, 0.2] },
+    controls: [],
+    readout: function (s) {
+      var r = pjAt(s.t);
+      return "tick " + r.k + ": SimWorld::latest() = " + r.gap.toFixed(3) + " m &rarr; SafetyController sends " + r.cmd +
+        " &rarr; SerialMotorDriver writes " + r.bytes.map(hex2).join(" ") + " &rarr; board decodes " + Math.round(r.v * 1000) + " mm/s";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var r = pjAt(s.t), boxes = [
+        ["SimWorld (sensor)", r.gap.toFixed(3) + " m"], ["SafetyController", r.cmd ? "drive 0.5" : "stop"],
+        ["SerialMotorDriver", Math.round(r.cmd * 1000) + " mm/s"], ["the wire", r.bytes.map(hex2).join(" ")],
+        ["board: FrameReader", Math.round(r.v * 1000) + " mm/s"], ["wheels", r.v ? "turning" : "stopped"]];
+      var bw = (w - 30) / 3, bh = 46;
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      boxes.forEach(function (b, i) {
+        var col = i % 3, row = Math.floor(i / 3), x = 10 + (row ? 2 - col : col) * (bw + 5), y = 12 + row * (bh + 30);
+        ctx.fillStyle = th.card; ctx.fillRect(x, y, bw, bh); ctx.strokeStyle = i === 1 && !r.cmd ? "#c2412d" : th.line; ctx.lineWidth = 2; ctx.strokeRect(x, y, bw, bh);
+        ctx.fillStyle = th.dim; ctx.fillText(b[0], x + bw / 2, y + 17); ctx.fillStyle = th.ink; ctx.font = (i === 3 ? "11px" : "600 13px") + " ui-monospace, Menlo, monospace";
+        ctx.fillText(b[1], x + bw / 2, y + 36); ctx.font = "12px ui-monospace, Menlo, monospace";
+        b.cx = x; b.cy = y;
+      });
+      ctx.strokeStyle = th.accent; ctx.fillStyle = th.accent; ctx.lineWidth = 2;
+      function arrow(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); var a = Math.atan2(y2 - y1, x2 - x1);
+        ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - Math.cos(a - 0.4) * 8, y2 - Math.sin(a - 0.4) * 8); ctx.lineTo(x2 - Math.cos(a + 0.4) * 8, y2 - Math.sin(a + 0.4) * 8); ctx.fill(); }
+      for (var c = 0; c < 2; c++) arrow(10 + (c + 1) * (bw + 5) - 5, 12 + bh / 2, 10 + (c + 1) * (bw + 5) + 1, 12 + bh / 2);
+      arrow(10 + 2 * (bw + 5) + bw / 2, 12 + bh, 10 + 2 * (bw + 5) + bw / 2, 12 + bh + 28);
+      for (var c2 = 2; c2 > 0; c2--) arrow(10 + c2 * (bw + 5) + 1, 12 + bh + 30 + bh / 2, 10 + c2 * (bw + 5) - 5, 12 + bh + 30 + bh / 2);
+      // the track below
+      var y0 = h - 24, u = (w - 40) / 3.4;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20, y0); ctx.lineTo(20 + PJ_WALL * u, y0); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.fillRect(20 + PJ_WALL * u, y0 - 50, 10, 50);
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "#c2412d"; ctx.beginPath(); ctx.moveTo(20 + (PJ_WALL - 0.5) * u, y0 - 50); ctx.lineTo(20 + (PJ_WALL - 0.5) * u, y0); ctx.stroke(); ctx.setLineDash([]);
+      var x = 20 + (PJ_WALL - r.gap) * u, bw2 = 0.56 * u, bh2 = 0.2 * u;
+      ctx.fillStyle = th.ink; ctx.fillRect(x - bw2, y0 - bh2 - 8, bw2, bh2);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 3));
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(PJ_WALL + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var line = new T.Mesh(new T.PlaneGeometry(0.02, 1.3), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(PJ_WALL - 0.5, 0, 0.002); scene.add(line);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      var lamp = new T.MeshStandardMaterial({ color: 0x0b7a5c, emissive: 0x0b7a5c, roughness: 0.3 });
+      var bulb = new T.Mesh(new T.SphereGeometry(0.035, 24, 16), lamp); bulb.position.set(-0.16, 0, 0.31); rover.group.add(bulb);
+      return { rover: rover, beam: beam, lamp: lamp };
+    },
+    update3d: function (h, s) {
+      var r = pjAt(s.t), cx = PJ_WALL - r.gap - OB_NOSE;   // the reading is from the robot's nose
+      h.rover.group.position.x = cx; h.rover.wheels.forEach(function (w) { w.rotation.y = cx / h.rover.radius; });
+      h.beam.scale.set(Math.max(0.001, r.gap), 1, 1); h.beam.position.set(PJ_WALL - r.gap / 2, 0, 0.3);
+      var c = r.cmd ? 0x0b7a5c : 0xc2412d; h.lamp.emissive.setHex(c); h.lamp.color.setHex(c);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
