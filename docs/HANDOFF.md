@@ -39,7 +39,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2: 2.1 written. Next: 2.2 Strings. Then Parts 3 to 6 as `PLAN.md` lists, then the robotics parts.
-- Promises made in lessons, which later lessons must keep: 2.5 must explain references properly (1.9 introduced `&` parameters) and show passing a vector without copying it (2.1); 2.6 must cover a missing file in the build as a cause of `undefined reference` (1.10); 6.1 must teach a debugger (1.10). Add any new one here.
-- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9) and `lidar` (2.1).
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2: 2.1 and 2.2 written. Next: 2.3 Structs. Then Parts 3 to 6 as `PLAN.md` lists, then the robotics parts.
+- Promises made in lessons, which later lessons must keep: 2.5 must explain references properly (1.9 introduced `&` parameters) and show passing a vector without copying it (2.1); 2.6 must cover a missing file in the build as a cause of `undefined reference` (1.10); 6.1 must teach a debugger (1.10). Part 5 must show catching the errors that `at` and `std::stod` throw (2.1, 2.2). Add any new one here.
+- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1) and `commands` (2.2).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

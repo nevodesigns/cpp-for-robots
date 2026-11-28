@@ -666,5 +666,100 @@
     update3d: function (h, s) { h.place(h.chosen, s.index); }
   };
 
+  // ---- lesson 2.2: commands arrive as text; find(' ') and substr take each line apart ----
+  var CMD_LINES = ["MOVE 1.5", "TURN 90", "MOVE 1.2", "TURN -45", "MOVE 0.9", "STOP"];
+  var CMD_START = { x: 0.8, y: 1.0, head: 0 };
+  function cmdParse(line) {
+    var sp = line.indexOf(" ");
+    return { space: sp, word: sp < 0 ? line : line.slice(0, sp), rest: sp < 0 ? "" : line.slice(sp + 1) };
+  }
+  function cmdPoses() {   // the pose after each line: [start, after line 1, after line 2, ...]
+    var p = { x: CMD_START.x, y: CMD_START.y, head: CMD_START.head }, out = [p];
+    CMD_LINES.forEach(function (l) {
+      var c = cmdParse(l), v = parseFloat(c.rest), q = { x: p.x, y: p.y, head: p.head };
+      if (c.word === "MOVE") { q.x += Math.cos(p.head) * v; q.y += Math.sin(p.head) * v; }
+      if (c.word === "TURN") q.head += v * Math.PI / 180;
+      out.push(q); p = q;
+    });
+    return out;
+  }
+  function cmdPose(n, t) {   // part way through running the first n lines
+    var ps = cmdPoses();
+    if (t >= 1 || n === 0) return ps[n];
+    var f = t * n, k = Math.floor(f), g = f - k, a = ps[k], b = ps[k + 1];
+    return { x: a.x + (b.x - a.x) * g, y: a.y + (b.y - a.y) * g, head: a.head + (b.head - a.head) * g, line: k };
+  }
+  S.commands = {
+    title: "Taking a command apart",
+    animate: true,
+    aspect: 0.66,
+    duration: function (s) { return Math.max(900, s.line * 1100); },
+    camera3d: { position: [1.0, -2.6, 3.4], target: [2.4, 2.0, 0] },
+    controls: [{ key: "line", label: "lines run", min: 1, max: 6, step: 1, value: 2 }],
+    readout: function (s) {
+      var l = CMD_LINES[s.line - 1], c = cmdParse(l);
+      return "line = \"" + l + "\" &nbsp; line.find(' ') = <b>" + (c.space < 0 ? "npos" : c.space) + "</b> &nbsp; word = <b>\"" + c.word + "\"</b>" +
+        (c.space < 0 ? " &nbsp; (no space: the whole line is the command)" : " &nbsp; rest = <b>\"" + c.rest + "\"</b>");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var l = CMD_LINES[s.line - 1], c = cmdParse(l), box = Math.min(40, (w - 40) / 12), x0 = 20, y0 = 16;
+      ctx.font = "600 " + Math.round(box * 0.5) + "px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var i = 0; i < l.length; i++) {
+        var inWord = i < (c.space < 0 ? l.length : c.space), isSpace = i === c.space, bx = x0 + i * box;
+        ctx.fillStyle = isSpace ? th.accent : th.card; ctx.globalAlpha = isSpace ? 0.35 : 1; ctx.fillRect(bx, y0, box - 4, box); ctx.globalAlpha = 1;
+        ctx.strokeStyle = inWord ? th.ink : isSpace ? th.accent : "#c98a12"; ctx.lineWidth = 2; ctx.strokeRect(bx, y0, box - 4, box);
+        ctx.fillStyle = th.ink; ctx.fillText(isSpace ? "␣" : l[i], bx + (box - 4) / 2, y0 + box * 0.68);
+        ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText(String(i), bx + (box - 4) / 2, y0 + box + 14);
+        ctx.font = "600 " + Math.round(box * 0.5) + "px ui-monospace, Menlo, monospace";
+      }
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      var tx = x0 + Math.max(l.length, 8) * box + 14;
+      ctx.fillStyle = th.ink; ctx.fillText("substr(0, " + (c.space < 0 ? "npos" : c.space) + ") = \"" + c.word + "\"", tx, y0 + 14);
+      ctx.fillStyle = "#c98a12"; if (c.space >= 0) ctx.fillText("substr(" + (c.space + 1) + ") = \"" + c.rest + "\"", tx, y0 + 34);
+      // the room, smaller, below: the path so far and the robot
+      var top = y0 + box + 30, rh = h - top - 8, u = Math.min((w - 60) / ROOM_W, rh / ROOM_H), ox = (w - ROOM_W * u) / 2, oy = top + ROOM_H * u;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+      for (var gx = 0; gx <= ROOM_W; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), Y(0)); ctx.lineTo(X(gx), Y(ROOM_H)); ctx.stroke(); }
+      for (var gy = 0; gy <= ROOM_H; gy++) { ctx.beginPath(); ctx.moveTo(X(0), Y(gy)); ctx.lineTo(X(ROOM_W), Y(gy)); ctx.stroke(); }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(ROOM_H), ROOM_W * u, ROOM_H * u);
+      var ps = cmdPoses(), pose = cmdPose(s.line, s.t);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(ps[0].x), Y(ps[0].y));
+      var upto = s.t >= 1 ? s.line : pose.line;
+      for (var k = 1; k <= upto; k++) ctx.lineTo(X(ps[k].x), Y(ps[k].y));
+      ctx.lineTo(X(pose.x), Y(pose.y)); ctx.stroke();
+      drawRoverTop(ctx, X(pose.x), Y(pose.y), pose.head, Math.max(8, u * 0.2), th);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var mat = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 });
+      var legs = []; for (var i = 0; i < CMD_LINES.length; i++) { var m = floorBar(T, mat, 0.05); scene.add(m); legs.push(m); }
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      // the command being run, written on a small board that floats above the robot
+      var c = document.createElement("canvas"); c.width = 512; c.height = 128;
+      var tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
+      var sign = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false })); sign.scale.set(0.9, 0.225, 1); scene.add(sign);
+      return { rover: rover, legs: legs, sign: sign, canvas: c, tex: tex, th: th, shown: null };
+    },
+    update3d: function (h, s) {
+      var ps = cmdPoses(), pose = cmdPose(s.line, s.t), upto = s.t >= 1 ? s.line : pose.line;
+      h.legs.forEach(function (m, i) {
+        if (i < upto) m.setEnds(ps[i].x, ps[i].y, ps[i + 1].x, ps[i + 1].y, 0.003);
+        else if (i === upto && s.t < 1) m.setEnds(ps[i].x, ps[i].y, pose.x, pose.y, 0.003);
+        else m.visible = false;
+      });
+      h.rover.group.position.set(pose.x, pose.y, 0); h.rover.group.rotation.z = pose.head;
+      var text = CMD_LINES[s.t >= 1 ? s.line - 1 : pose.line];
+      if (text !== h.shown) {
+        var x = h.canvas.getContext("2d"); x.clearRect(0, 0, 512, 128);
+        x.fillStyle = h.th.dark ? "#2b3036" : "#ffffff"; x.fillRect(8, 8, 496, 112);
+        x.strokeStyle = h.th.accent; x.lineWidth = 6; x.strokeRect(8, 8, 496, 112);
+        x.fillStyle = h.th.dark ? "#e8eaed" : "#17191c"; x.font = "600 64px ui-monospace, Menlo, monospace"; x.textAlign = "center"; x.fillText(text, 256, 86);
+        h.tex.needsUpdate = true; h.shown = text;
+      }
+      h.sign.position.set(pose.x, pose.y, 0.75);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
