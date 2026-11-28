@@ -343,3 +343,9 @@ Lesson 7.4 keeps lesson 7.1's promise of the full 3D cross product and lesson 7.
 Its demo, `camera`, has sliders for the robot's yaw and the camera's pitch and a switch between `Rz * Ry` and the wrong order. In 3D a camera body with a lens sits on a mast, turned by the actual rotation matrix, with its view line to the floor and a spot where it lands; the 2D view shows the same from above and from the side.
 
 Caught on the way: a task's solution about rolling on a slope argued itself into a contradiction halfway; it was rewritten as a clean question with the sign worked out (`Rx(a) * z` is `(0, -sin a, cos a)`, so a positive roll tips the top to the right) and checked numerically. The 3D view was moved to the robot's side so the view line is not hidden by the body.
+
+## 29 November 2026: lesson 7.5, quaternions
+
+Lesson 7.5 keeps lesson 7.4's promise to deal with gimbal lock. It teaches axis-angle (Euler's rotation theorem), the unit quaternion `(cos θ/2, axis sin θ/2)` and why `q` and `-q` are the same rotation, rotating a vector with two cross products, the quaternion product composing rotations right to left (lesson 7.4's camera direction comes out the same as with matrices), the conjugate as the inverse, following a gyroscope by multiplying small turns on the right and normalising (135 degrees after 1.5 s at 90 degrees a second), `yaw_of` for showing only, gyro bias and drift (Part 10 will correct it), slerp, and when to use each form. 2 runnable examples, all checked (200 across the course).
+
+Its demo, `quat`, turns the robot, lifted clear of the floor, by one quaternion: sliders for the axis's direction and elevation and the angle, the axis drawn through the robot with an arrowhead, a see-through copy where it started, and Play turning it smoothly. The 2D view shows the robot's x, y and z axes from above, the side and the front, with the axis dashed.

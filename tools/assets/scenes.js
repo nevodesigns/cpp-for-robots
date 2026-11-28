@@ -2454,5 +2454,73 @@
     }
   };
 
+  // ---- lesson 7.5: one turn about one axis, as a quaternion ----
+  var QT_Z = 0.7;
+  function qtState(s, frac) {
+    var az = s.azimuth * Math.PI / 180, el = s.elevation * Math.PI / 180, ang = s.angle * Math.PI / 180 * frac;
+    var ax = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], sn = Math.sin(ang / 2);
+    var q = { w: Math.cos(ang / 2), x: ax[0] * sn, y: ax[1] * sn, z: ax[2] * sn };
+    function rot(v) {   // v + 2w(u x v) + 2u x (u x v)
+      var u = [q.x, q.y, q.z], t = [2 * (u[1] * v[2] - u[2] * v[1]), 2 * (u[2] * v[0] - u[0] * v[2]), 2 * (u[0] * v[1] - u[1] * v[0])];
+      return [v[0] + q.w * t[0] + (u[1] * t[2] - u[2] * t[1]), v[1] + q.w * t[1] + (u[2] * t[0] - u[0] * t[2]), v[2] + q.w * t[2] + (u[0] * t[1] - u[1] * t[0])];
+    }
+    return { ax: ax, q: q, X: rot([1, 0, 0]), Y: rot([0, 1, 0]), Z: rot([0, 0, 1]) };
+  }
+  S.quat = {
+    title: "One turn about one axis",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 2500; },
+    camera3d: { position: [2.0, -2.2, 1.7], target: [0, 0, QT_Z] },
+    zoom: [0.8, 10],
+    controls: [
+      { key: "azimuth", label: "axis direction", min: 0, max: 355, step: 5, value: 0, unit: "deg" },
+      { key: "elevation", label: "axis elevation", min: -90, max: 90, step: 5, value: 90, unit: "deg" },
+      { key: "angle", label: "angle", min: 0, max: 360, step: 5, value: 90, unit: "deg" }
+    ],
+    readout: function (s) {
+      var st = qtState(s, s.t), q = st.q;
+      return "axis (" + st.ax.map(function (v) { return fmt(v + 0); }).join(", ") + ") &nbsp; q = <b>(" + [q.w, q.x, q.y, q.z].map(function (v) { return (v + 0).toFixed(3); }).join(", ") + ")</b>" +
+        " &nbsp; the robot's forward now points along (" + st.X.map(function (v) { return fmt(v + 0); }).join(", ") + ")";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var st = qtState(s, s.t), views = [["from above (x, y)", 0, 1], ["from the side (x, z)", 0, 2], ["from the front (y, z)", 1, 2]];
+      var pw = w / 3, r = Math.min(pw, h) * 0.32;
+      views.forEach(function (v, i) {
+        var cx = pw * i + pw / 2, cy = h / 2 + 10;
+        ctx.strokeStyle = th.line; ctx.strokeRect(pw * i + 4, 4, pw - 8, h - 8);
+        ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center"; ctx.fillText(v[0], cx, 20);
+        [[st.ax, th.dim, 1.5, true], [st.X, "#c2412d", 3], [st.Y, "#0b7a5c", 3], [st.Z, "#2f6fd0", 3]].forEach(function (a) {
+          ctx.strokeStyle = a[1]; ctx.lineWidth = a[2]; ctx.setLineDash(a[3] ? [5, 4] : []);
+          ctx.beginPath(); ctx.moveTo(cx - (a[3] ? a[0][v[1]] * r * 1.2 : 0), cy + (a[3] ? a[0][v[2]] * r * 1.2 : 0));
+          ctx.lineTo(cx + a[0][v[1]] * r * (a[3] ? 1.2 : 1), cy - a[0][v[2]] * r * (a[3] ? 1.2 : 1)); ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      });
+      ctx.textAlign = "left"; ctx.font = "11px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = "#c2412d"; ctx.fillText("robot x", 10, h - 40); ctx.fillStyle = "#0b7a5c"; ctx.fillText("robot y", 10, h - 26); ctx.fillStyle = "#2f6fd0"; ctx.fillText("robot z", 10, h - 12);
+      ctx.fillStyle = th.dim; ctx.fillText("dashed: the axis", 80, h - 12);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(10, 20, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6); grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      // the robot, centred on its middle so it turns about it, lifted clear of the floor
+      var holder = new T.Group(), rover = makeRover(T, th.accent); rover.group.position.z = -0.17; holder.add(rover.group); holder.position.z = QT_Z; scene.add(holder);
+      var ghost = makeRover(T, th.accent); ghost.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.18; m.material.depthWrite = false; } m.castShadow = false; });
+      ghost.group.position.z = QT_Z - 0.17; scene.add(ghost.group);
+      var axis = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 1.6, 12), new T.MeshStandardMaterial({ color: 0xd9622b, emissive: 0xd9622b, emissiveIntensity: 0.4 }));
+      axis.position.z = QT_Z; scene.add(axis);
+      var tip = new T.Mesh(new T.ConeGeometry(0.03, 0.08, 16), axis.material); scene.add(tip);
+      return { holder: holder, axis: axis, tip: tip, T: T };
+    },
+    update3d: function (h, s, T) {
+      var st = qtState(s, s.t), q = st.q, dir = new T.Vector3(st.ax[0], st.ax[1], st.ax[2]);
+      h.holder.quaternion.set(q.x, q.y, q.z, q.w);
+      h.axis.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+      h.tip.quaternion.copy(h.axis.quaternion); h.tip.position.set(dir.x * 0.84, dir.y * 0.84, QT_Z + dir.z * 0.84);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
