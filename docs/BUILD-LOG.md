@@ -251,3 +251,13 @@ Its demo, `replay`, reads back a logged run of lesson 1.9's route, a row every 0
 Changed in the checker: each example now runs in an empty folder of its own, so examples that write files leave nothing in the repository. Checked first that the Compiler Explorer service, which runs the page's examples, allows a program to write and read a file in its folder: it does.
 
 Caught on the way, before committing: the CSV example's recorded output was first typed as "3 rows", for a file with 4, followed by a muddled paragraph about it. The output was corrected to what the program prints and the paragraph removed. A task's answer said the replayed route was 1.380 m; adding the three steps gives 1.188 m, now in the solution.
+
+## 28 November 2026: lesson 5.7, templates; Part 5 complete
+
+Lesson 5.7 keeps lesson 5.1's promise to make the ring buffer work for any size and type. It teaches function templates and deduction (and the "deduced conflicting types" error), class templates with a type and a non-type parameter (`RingBuffer<T, N>`), `static_assert` for a template's requirements (quoted from GCC), a `MedianFilter<T, N>` built on the ring buffer that asks for no memory and cleans up both a sonar's `double`s and an encoder's `int`s, why templates live entirely in headers, reading template errors from the first `error:` line (a `MedianFilter<Vec2, 3>` gives 113 lines, checked), and when not to write a template. 3 runnable examples, all checked (173 across the course).
+
+Its demo, `templated`, shows odometry: two estimates of how far the robot has driven, added up from the same encoder ticks, one raw and one through a `MedianFilter<int, 3>`, with a slider for how many 9999-tick glitches occur. In 3D the solid robots are where the robot really is and the see-through ones where each estimate says it is; each raw glitch leaps about 3 m ahead.
+
+Caught on the way: the checker found the encoder line's last median recorded as 106 when the program prints 108 (the window then holds 9999, 106 and 108), and a rambling sentence in the section on template errors was rewritten with the real count of lines GCC prints. A `::: scene` line had been left in the lesson before any demo existed; rather than remove it, the odometry demo was written for it.
+
+Part 5 (7 lessons) is complete. Next is Part 6, Programs that run for real.

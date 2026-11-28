@@ -1855,5 +1855,76 @@
     }
   };
 
+  // ---- lesson 5.7: odometry from encoder ticks, raw or through a MedianFilter<int, 3> ----
+  // Each 0.1 s tick, the encoder reports about 163 new ticks (0.05 m at 1024 ticks a turn on a 0.05 m wheel).
+  // Glitches report 9999 instead.
+  var TP_N = 50, TP_M = 2 * Math.PI * 0.05 / 1024, TP_GL = [12, 27, 40];
+  function tpTicks(s) {
+    var out = [];
+    for (var k = 0; k < TP_N; k++) {
+      var glitch = TP_GL.slice(0, s.glitch).indexOf(k) >= 0;
+      out.push(glitch ? 9999 : 163 + Math.round(2 * Math.sin(k * 2.3)));
+    }
+    return out;
+  }
+  function tpRun(s) {   // distance believed from raw ticks, and from median-of-3 ticks, after each tick
+    var t = tpTicks(s), raw = 0, med = 0, truth = 0, out = [];
+    for (var k = 0; k < TP_N; k++) {
+      var w = t.slice(Math.max(0, k - 2), k + 1).slice().sort(function (a, b) { return a - b; });
+      var m = w[Math.floor(w.length / 2)], real = TP_GL.slice(0, s.glitch).indexOf(k) >= 0 ? 163 : t[k];
+      raw += t[k] * TP_M; med += m * TP_M; truth += real * TP_M;
+      out.push({ raw: raw, med: med, truth: truth, tick: t[k], m: m });
+    }
+    return out;
+  }
+  S.templated = {
+    title: "Odometry from encoder ticks, filtered or not",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 5000; },
+    camera3d: { position: [0.2, -4.2, 3.0], target: [2.4, 0, 0.1] },
+    controls: [{ key: "glitch", label: "glitches", min: 0, max: 3, step: 1, value: 1 }],
+    readout: function (s) {
+      var run = tpRun(s), k = Math.min(TP_N - 1, Math.floor(s.t * TP_N)), r = run[k];
+      return "tick " + k + ": encoder says " + r.tick + " &nbsp; filter.update() gives " + r.m +
+        " &nbsp; raw odometry " + r.raw.toFixed(2) + " m, <b>filtered " + r.med.toFixed(2) + " m</b>, really driven " + r.truth.toFixed(2) + " m";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = tpRun(s), k = Math.min(TP_N - 1, Math.floor(s.t * TP_N)), gx = 50, gy = 14, gw = w - gx - 16, gh = h - 46, top = Math.max(3, run[TP_N - 1].raw);
+      function X(i) { return gx + i / (TP_N - 1) * gw; } function Y(d) { return gy + gh - d / top * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      for (var d = 0; d <= top; d += Math.max(1, Math.round(top / 5))) ctx.fillText(d + " m", gx - 6, Y(d) + 4);
+      ctx.textAlign = "center"; ctx.fillText("tick (one every 0.1 s)", gx + gw / 2, h - 8);
+      [["truth", th.ink, 1.5, [4, 4]], ["raw", "#c2412d", 2.5, []], ["med", th.accent, 2.5, []]].forEach(function (L) {
+        ctx.strokeStyle = L[1]; ctx.lineWidth = L[2]; ctx.setLineDash(L[3]); ctx.beginPath();
+        for (var i = 0; i <= k; i++) { if (i === 0) ctx.moveTo(X(i), Y(run[i][L[0]])); else ctx.lineTo(X(i), Y(run[i][L[0]])); }
+        ctx.stroke();
+      });
+      ctx.setLineDash([]); ctx.textAlign = "left";
+      ctx.fillStyle = "#c2412d"; ctx.fillText("raw ticks", gx + 8, gy + 14);
+      ctx.fillStyle = th.accent; ctx.fillText("MedianFilter<int, 3>", gx + 8, gy + 28);
+      ctx.fillStyle = th.ink; ctx.fillText("really driven (dashed)", gx + 8, gy + 42);
+    },
+    setup3d: function (T, scene, th) {
+      var a = makeTrack(T, th, 6); a.position.y = 0.7; scene.add(a);
+      var b = makeTrack(T, th, 6, true); b.position.y = -0.7; scene.add(b);
+      function ghost(r) { r.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.4; m.material.depthWrite = false; } m.castShadow = false; }); return r; }
+      var real = makeRover(T, th.accent), ra = ghost(makeRover(T, th.accent)), real2 = makeRover(T, th.accent), rb = ghost(makeRover(T, th.accent));
+      real.group.position.y = 0.7; ra.group.position.y = 0.7; real2.group.position.y = -0.7; rb.group.position.y = -0.7;
+      [real, ra, real2, rb].forEach(function (r) { scene.add(r.group); });
+      var sa = mdSign(T, "raw ticks", th), sb = mdSign(T, "median filter", th); scene.add(sa); scene.add(sb);
+      return { real: real, real2: real2, ra: ra, rb: rb, sa: sa, sb: sb };
+    },
+    update3d: function (h, s) {
+      // solid robots: where they really are; see-through ones: where their odometry says they are
+      var run = tpRun(s), k = Math.min(TP_N - 1, Math.floor(s.t * TP_N)), r = run[k], x0 = 0.4;
+      h.real.group.position.x = x0 + r.truth; h.real2.group.position.x = x0 + r.truth;
+      h.ra.group.position.x = x0 + r.raw; h.rb.group.position.x = x0 + r.med;
+      [h.real, h.real2].forEach(function (q) { q.wheels.forEach(function (w) { w.rotation.y = r.truth / q.radius; }); });
+      h.sa.position.set(x0 + r.raw, 0.7, 0.5); h.sb.position.set(x0 + r.med, -0.7, 0.5);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
