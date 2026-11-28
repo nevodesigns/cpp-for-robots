@@ -172,3 +172,9 @@ Its demo, `sensors`, puts a tilted wall in front of the robot. The three sensors
 Caught on the way: the first 3D ultrasonic cone was placed with its tip at the far end instead of at the robot's nose.
 
 Part 3 (5 lessons) is complete. Next is Part 4, Memory and resources.
+
+## 28 November 2026: lesson 4.1, the stack and the heap
+
+Part 4 starts. Lesson 4.1 keeps lesson 2.5's promise to explain how long things live. It teaches bytes, addresses and `sizeof` (with padding, and why a vector of 360 readings is 24 bytes), the stack and stack frames (and why lesson 2.5's reference dangled), when destructors run and in what order (a `Tracer` class that prints as objects are made and destroyed), the heap and what `std::vector` keeps there, capacity and `reserve` (and the rule for control loops: ask for memory before the loop, `clear` inside it), stack overflow, `static` locals, and the three kinds of lifetime. 4 runnable examples, all checked (129 across the course). It has no demo: memory is not something the robot does in space.
+
+The sizes and vector capacities quoted depend on the compiler and its library, so they were checked on GCC 13.2 on the Compiler Explorer service, the Run button's compiler, as well as locally; both print the same.
