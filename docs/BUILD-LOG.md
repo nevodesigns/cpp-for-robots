@@ -335,3 +335,11 @@ Lesson 7.3 keeps lesson 7.2's promise to add translation. It teaches a transform
 Its demo, `chain`, shows the map's, the robot's and the lidar's frames, each with x (red) and y (green) axes, with sliders for the robot's heading, the lidar's turn on its mount, and the distance of the point the lidar sees; the readout follows the point through `robot_from_lidar` and `world_from_robot`. In 3D the lidar is a puck on its bracket with a beam to the point.
 
 Caught on the way: the title, written in quotes because it has a colon, showed the quotes on the page; the lesson header does not need them. In 3D the map's axes at the corner were hidden behind the room's near wall, and the robot's and lidar's axes under the robot's body; they were moved in from the corner and drawn above the body.
+
+## 29 November 2026: lesson 7.4, rotations in 3D
+
+Lesson 7.4 keeps lesson 7.1's promise of the full 3D cross product and lesson 7.2's to show that the order of 3D rotations matters. It teaches the robot convention (REP 103: x forward, y left, z up, right-handed), yaw, pitch and roll and their signs, the three basic rotation matrices (and why `Ry`'s signs look swapped), `Vec3` and `Mat3`, a camera tilted 30 degrees on a 0.4 m mast on a robot turned 90 degrees (looking at the floor 0.693 m ahead), the same two rotations in the other order giving no tilt at all, the rule for which matrix goes nearer the vector, roll-pitch-yaw and gimbal lock, the 3D cross product (x cross y is z, surface normals, torque), and 4 by 4 transforms. 1 runnable example, all checked (198 across the course).
+
+Its demo, `camera`, has sliders for the robot's yaw and the camera's pitch and a switch between `Rz * Ry` and the wrong order. In 3D a camera body with a lens sits on a mast, turned by the actual rotation matrix, with its view line to the floor and a spot where it lands; the 2D view shows the same from above and from the side.
+
+Caught on the way: a task's solution about rolling on a slope argued itself into a contradiction halfway; it was rewritten as a clean question with the sign worked out (`Rx(a) * z` is `(0, -sin a, cos a)`, so a positive roll tips the top to the right) and checked numerically. The 3D view was moved to the robot's side so the view line is not hidden by the body.

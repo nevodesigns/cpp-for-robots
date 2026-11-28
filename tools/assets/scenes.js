@@ -2376,5 +2376,83 @@
     }
   };
 
+  // ---- lesson 7.4: a camera tilted on a mast, on a robot that has turned: Rz(yaw) * Ry(pitch), or the wrong order ----
+  var CM_H = 0.4;
+  function cmMul(a, b) { var r = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) for (var k = 0; k < 3; k++) r[i][j] += a[i][k] * b[k][j]; return r; }
+  function cmRz(a) { var c = Math.cos(a), s = Math.sin(a); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; }
+  function cmRy(a) { var c = Math.cos(a), s = Math.sin(a); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; }
+  function cmState(s) {
+    var y = s.yaw * Math.PI / 180, p = s.pitch * Math.PI / 180;
+    var R = s.order ? cmMul(cmRy(p), cmRz(y)) : cmMul(cmRz(y), cmRy(p));
+    var ax = [R[0][0], R[1][0], R[2][0]], hit = null;
+    if (ax[2] < -1e-6) { var t = CM_H / -ax[2]; hit = [t * ax[0], t * ax[1], t]; }
+    return { yaw: y, R: R, ax: ax, hit: hit };
+  }
+  S.camera = {
+    title: "Where is the camera looking?",
+    aspect: 0.56,
+    camera3d: { position: [1.7, -0.6, 1.2], target: [0, 0.45, 0.12] },
+    zoom: [0.6, 10],
+    controls: [
+      { key: "yaw", label: "robot yaw", min: -180, max: 180, step: 5, value: 90, unit: "deg" },
+      { key: "pitch", label: "camera tilt (pitch)", min: 5, max: 80, step: 1, value: 30, unit: "deg" },
+      { key: "order", label: "order (0: Rz*Ry, 1: Ry*Rz)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var c = cmState(s);
+      return (s.order ? "<span class=\"over\">Ry(pitch) * Rz(yaw)</span>" : "Rz(yaw) * Ry(pitch)") + " * (1, 0, 0) = <b>(" + c.ax.map(function (v) { return fmt(v + 0); }).join(", ") + ")</b> &nbsp; " +
+        (c.hit ? "looks at the floor at (" + fmt(c.hit[0]) + ", " + fmt(c.hit[1]) + "), " + fmt(Math.hypot(c.hit[0], c.hit[1])) + " m away" : "<span class=\"over\">not looking at the floor at all</span>");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var c = cmState(s), half = w / 2, u = Math.min(half - 30, h - 40) / 3.2;
+      // top view: the robot, and where the camera's view lands
+      var ox = half / 2, oy = h / 2;
+      ctx.strokeStyle = th.line; ctx.strokeRect(6, 6, half - 12, h - 12);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillText("from above", 12, 20);
+      if (c.hit) { ctx.strokeStyle = s.order ? "#c2412d" : "#c98a12"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + c.hit[0] * u, oy - c.hit[1] * u); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = s.order ? "#c2412d" : "#d9622b"; ctx.beginPath(); ctx.arc(ox + c.hit[0] * u, oy - c.hit[1] * u, 6, 0, 7); ctx.fill(); }
+      drawRoverTop(ctx, ox, oy, c.yaw, 0.28 * u, th);
+      // side view along the direction the camera points
+      var sx = half + 30, gy = h - 30, su = Math.min(half - 60, h - 70) / 1.6;
+      ctx.strokeStyle = th.line; ctx.strokeRect(half + 6, 6, half - 12, h - 12);
+      ctx.fillStyle = th.dim; ctx.fillText("from the side, along the view", half + 12, 20);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(half + 14, gy); ctx.lineTo(w - 14, gy); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.fillRect(sx - 3, gy - CM_H * su, 6, CM_H * su);
+      var horiz = Math.hypot(c.ax[0], c.ax[1]), down = -c.ax[2];
+      if (c.hit) { var d = Math.hypot(c.hit[0], c.hit[1]); ctx.strokeStyle = s.order ? "#c2412d" : "#c98a12"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, gy - CM_H * su); ctx.lineTo(sx + d * su, gy); ctx.stroke();
+        ctx.fillStyle = th.ink; ctx.textAlign = "center"; ctx.fillText(fmt(d) + " m", sx + d * su / 2, gy + 16); }
+      else { ctx.strokeStyle = "#c2412d"; ctx.beginPath(); ctx.moveTo(sx, gy - CM_H * su); ctx.lineTo(sx + horiz * su, gy - CM_H * su - (-down) * su); ctx.stroke(); }
+      ctx.fillStyle = th.accent; ctx.fillRect(sx - 8, gy - CM_H * su - 6, 16, 12);
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim; ctx.fillText("mast 0.4 m", sx + 10, gy - CM_H * su / 2);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(10, 20, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6); grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var metal = new T.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.7, roughness: 0.35 });
+      var mast = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, CM_H - 0.28, 16), metal); mast.rotation.x = Math.PI / 2; mast.position.set(-0.1, 0, 0.28 + (CM_H - 0.28) / 2); mast.castShadow = true; scene.add(mast);
+      // the camera: a body with a lens, oriented by the rotation matrix
+      var cam = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.07, 0.09, 0.06), new T.MeshStandardMaterial({ color: 0x202328, roughness: 0.4 }));
+      cam.add(body); var lens = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.03, 24), new T.MeshStandardMaterial({ color: 0x0d0f12, roughness: 0.2, metalness: 0.4 }));
+      lens.rotation.z = Math.PI / 2; lens.position.x = 0.048; cam.add(lens); cam.traverse(function (o) { o.castShadow = true; }); scene.add(cam);
+      var ray = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6 })); scene.add(ray);
+      var spot = new T.Mesh(new T.CircleGeometry(0.06, 32), decal(new T.MeshStandardMaterial({ color: 0xd9622b, emissive: 0xd9622b, emissiveIntensity: 0.3 }), 2)); scene.add(spot);
+      return { rover: rover, mast: mast, cam: cam, ray: ray, spot: spot, m4: new T.Matrix4(), T: T };
+    },
+    update3d: function (h, s, T) {
+      var c = cmState(s), R = c.R, base = [-0.1 * Math.cos(c.yaw), -0.1 * Math.sin(c.yaw)];
+      h.rover.group.rotation.z = c.yaw;
+      h.mast.position.set(base[0], base[1], 0.28 + (CM_H - 0.28) / 2);
+      h.m4.set(R[0][0], R[0][1], R[0][2], 0, R[1][0], R[1][1], R[1][2], 0, R[2][0], R[2][1], R[2][2], 0, 0, 0, 0, 1);
+      h.cam.quaternion.setFromRotationMatrix(h.m4); h.cam.position.set(base[0], base[1], CM_H);
+      var col = s.order ? 0xc2412d : 0xc98a12; h.ray.material.color.setHex(col); h.ray.material.emissive.setHex(col);
+      var len = c.hit ? c.hit[2] : 2.5, dir = new T.Vector3(c.ax[0], c.ax[1], c.ax[2]);
+      h.ray.scale.set(1, len, 1); h.ray.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+      h.ray.position.set(base[0] + dir.x * len / 2, base[1] + dir.y * len / 2, CM_H + dir.z * len / 2);
+      h.spot.visible = !!c.hit; if (c.hit) h.spot.position.set(base[0] + c.hit[0], base[1] + c.hit[1], 0.003);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
