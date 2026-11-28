@@ -120,5 +120,79 @@
     }
   };
 
+  // ---- lesson 1.4: an encoder counts whole ticks; the distance is a measurement ----
+  // A wheel of radius 0.05 m with an encoder of 1024 ticks per turn (drawn with 64 slots, so they can be seen).
+  var ENC_R = 0.05, ENC_TICKS = 1024;
+  S.encoder = {
+    title: "A wheel encoder: whole ticks, and the distance they mean",
+    animate: true,
+    aspect: 0.46,
+    duration: function (s) { return Math.max(900, s.turns * 1300); },
+    camera3d: { position: [0.33, 0.2, 0.1], target: [0.39, 0.02, 0.05] },
+    zoom: [0.08, 1.5],
+    follow: function (h) { return [h.wheel.position.x, 0.02, 0.05]; },
+    controls: [{ key: "turns", label: "wheel turns", min: 0, max: 3, step: 0.01, value: 1.25, digits: 2 }],
+    readout: function (s) {
+      var turns = s.turns * s.t, ticks = Math.floor(turns * ENC_TICKS), dist = turns * 2 * Math.PI * ENC_R;
+      return "int ticks = <b>" + ticks + "</b> &nbsp; &nbsp; double distance_m = <b>" + dist.toFixed(6) + "</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var turns = s.turns * s.t, ang = turns * 2 * Math.PI, cx = w * 0.3, cy = h * 0.5, R = Math.min(h * 0.38, w * 0.2);
+      ctx.fillStyle = th.ink; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+      ctx.fillStyle = th.panel; ctx.beginPath(); ctx.arc(cx, cy, R * 0.72, 0, 7); ctx.fill();
+      for (var i = 0; i < 64; i++) {           // the slots of the encoder disk
+        var a = ang + i / 64 * Math.PI * 2;
+        ctx.strokeStyle = th.dim; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 0.52, cy - Math.sin(a) * R * 0.52); ctx.lineTo(cx + Math.cos(a) * R * 0.68, cy - Math.sin(a) * R * 0.68); ctx.stroke();
+      }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3;   // a spoke, so the turning shows
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * R * 0.5, cy - Math.sin(ang) * R * 0.5); ctx.stroke();
+      ctx.fillStyle = th.accent; ctx.fillRect(cx - 7, cy - R * 0.74, 14, R * 0.26);   // the sensor that sees the slots
+      var ticks = Math.floor(turns * ENC_TICKS), dist = turns * 2 * Math.PI * ENC_R, x0 = w * 0.56;
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim; ctx.font = "13px ui-monospace, Menlo, monospace";
+      ctx.fillText("int ticks", x0, cy - 34); ctx.fillText("double distance_m", x0, cy + 22);
+      ctx.fillStyle = th.ink; ctx.font = "600 28px ui-monospace, Menlo, monospace";
+      ctx.fillText(String(ticks), x0, cy - 6); ctx.fillText(dist.toFixed(6), x0, cy + 50);
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillStyle = th.dim;
+      ctx.fillText("ticks: whole steps. distance: a measurement.", x0, h - 16);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(10, 10), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; scene.add(floor);
+      var grid = new T.GridHelper(2, 40, th.dark ? 0x4a5058 : 0xbdb8ad, th.dark ? 0x353a40 : 0xd3cfc6);
+      grid.rotation.x = Math.PI / 2; grid.position.set(0.5, 0, 0.0005); scene.add(grid);
+      var wheel = new T.Group(), spin = new T.Group();
+      wheel.add(spin);
+      var rubber = new T.MeshStandardMaterial({ color: 0x141518, roughness: 0.9 });
+      var hub = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.8, roughness: 0.3 });
+      var disk = new T.MeshStandardMaterial({ color: 0x2c3138, metalness: 0.6, roughness: 0.35 });
+      var tyre = new T.Mesh(new T.CylinderGeometry(ENC_R, ENC_R, 0.03, 48), rubber); tyre.castShadow = true; spin.add(tyre);
+      var h = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.032, 6), hub); spin.add(h);
+      // the encoder disk, inboard of the wheel, with its slots
+      var d = new T.Mesh(new T.CylinderGeometry(0.038, 0.038, 0.003, 64), disk); d.position.y = 0.03; spin.add(d);
+      var slotMat = new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0xdedbd2, roughness: 0.6 });
+      for (var i = 0; i < 64; i++) {
+        var a = i / 64 * Math.PI * 2, slot = new T.Mesh(new T.BoxGeometry(0.009, 0.0035, 0.0016), slotMat);
+        slot.position.set(Math.cos(a) * 0.031, 0.031, Math.sin(a) * 0.031); slot.rotation.y = -a; spin.add(slot);
+      }
+      // the axle and the sensor that reads the slots (it stays still while the wheel turns)
+      var metal = new T.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.7, roughness: 0.35 });
+      var axle = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.09, 16), metal); axle.position.y = 0.04; wheel.add(axle);
+      var sensor = new T.Mesh(new T.BoxGeometry(0.016, 0.014, 0.022), new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.5 }));
+      sensor.position.set(0, 0.031, 0.034); sensor.castShadow = true; wheel.add(sensor);
+      wheel.position.set(0, 0, ENC_R);
+      scene.add(wheel);
+      var trail = new T.Mesh(new T.PlaneGeometry(1, 0.03), new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }));
+      trail.position.z = 0.001; scene.add(trail);
+      return { wheel: wheel, spin: spin, trail: trail };
+    },
+    update3d: function (h, s) {
+      var turns = s.turns * s.t, dist = turns * 2 * Math.PI * ENC_R;
+      h.wheel.position.x = dist;
+      h.spin.rotation.y = turns * 2 * Math.PI;   // rolls without slipping: one turn per circumference
+      h.trail.visible = dist > 0.002; h.trail.scale.x = Math.max(0.001, dist); h.trail.position.x = dist / 2;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

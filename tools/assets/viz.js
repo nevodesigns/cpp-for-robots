@@ -45,13 +45,14 @@
     this.sun = sun;
 
     var c = scene.camera3d || { position: [2, -5, 3], target: [3, 0, 0.2] };
-    this.camera = new T.PerspectiveCamera(38, 2, 0.05, 100);
+    this.camera = new T.PerspectiveCamera(38, 2, 0.01, 100);
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(c.position[0], c.position[1], c.position[2]);
     this.controls = new T.OrbitControls(this.camera, this.el);
     this.controls.target.set(c.target[0], c.target[1], c.target[2]);
     this.controls.enableDamping = true; this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 1.2; this.controls.maxDistance = 20;
+    var zoom = scene.zoom || [1.2, 20];   // how near and far the camera may go, in metres, for this scene's size
+    this.controls.minDistance = zoom[0]; this.controls.maxDistance = zoom[1];
     this.controls.maxPolarAngle = Math.PI * 0.49;   // never below the floor
     this.controls.update();
     this.handle = scene.setup3d(T, s, th);
@@ -110,6 +111,12 @@
       } else if (view3 && view3.ok) {
         view3.size(w, h);
         scene.update3d(view3.handle, state, window.THREE);
+        if (scene.follow) {   // keep watching the part that moves: shift the camera with its target
+          var p = scene.follow(view3.handle), tg = view3.controls.target;
+          var dx = p[0] - tg.x, dy = p[1] - tg.y, dz = p[2] - tg.z;
+          tg.set(p[0], p[1], p[2]);
+          view3.camera.position.set(view3.camera.position.x + dx, view3.camera.position.y + dy, view3.camera.position.z + dz);
+        }
       }
       read.innerHTML = scene.readout(state);
     }

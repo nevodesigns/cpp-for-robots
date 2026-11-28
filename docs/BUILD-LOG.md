@@ -22,3 +22,15 @@ Mistakes on the way: the builder had a quoting error in one line; lesson file na
 The owner asked for demos that switch between a 2D and a 3D view. A first version drew the 3D view with about 200 lines of our own code; it worked but looked flat, and the owner asked for 3D that feels real. The 3D view now uses three.js 0.147 (MIT licence), kept in `tools/assets/vendor/` so the demos work offline: light from the sky and the sun, soft shadows, materials that look like metal and rubber, and orbit controls with inertia. Version 0.147 was chosen because it is the last with plain script files, which load from a page opened straight from disk; later versions need a web server.
 
 The first demo, in lesson 1.3, is a four-wheeled robot driving along a painted ten-metre track: speed and time sliders, a Play button, the sum written underneath, and wheels that turn by exactly distance divided by radius as it drives. Its 2D view is a side view with a metre scale for reading values off.
+
+## 28 November 2026: lesson 1.4, types
+
+Lesson 1.4 teaches `int`, `double`, `bool` and `char` through a wheel encoder: the encoder counts whole ticks (an `int`) and the distance they mean is a measurement (a `double`). It covers integer division, a `double` quietly dropping its fraction in an `int`, why `0.1 + 0.2` is not exactly `0.3`, and how long an `int` tick count lasts before it overflows (about 58 hours at 1024 ticks a turn and 10 turns a second). 8 runnable examples, all checked.
+
+Its demo is the encoder itself: in 2D, the slotted disk with its sensor and the two numbers side by side; in 3D, a wheel with a 64-slot encoder disk, the optical sensor straddling the slots and an axle, rolling along the floor, with the camera following it.
+
+Mistakes on the way:
+
+- The lesson said `int ticks{measured_ticks};` would not compile. The standard forbids it, but GCC on its default settings only warns and compiles it, and the example checker caught the claim. Both the checker and the Run button now compile with `-pedantic-errors`, so GCC enforces the standard and the lesson, the checker and the page agree.
+- The first 3D camera looked at the outer face of the wheel, where the hub is, from too far away: the orbit controls would not come closer than 1.2 m, which suits a robot on a track but not a 5 cm wheel. Each scene now sets its own zoom range, and a scene can name a point for the camera to follow as it moves.
+- Earlier commits were made with an email given on the command line; from this one on, commits use the machine's own git setting.
