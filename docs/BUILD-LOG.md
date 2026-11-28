@@ -132,3 +132,9 @@ Changed in the checker: spaces at the ends of lines are no longer compared. They
 Lesson 2.6 teaches headers for declarations and source files for definitions, what `#include` does (the preprocessor pastes the text), quotes against angle brackets, `#pragma once` and the older include guard, compiling with `-c` and linking as separate steps, the linker errors `undefined reference` (keeping lesson 1.10's promise: a source file left out of the build) and `multiple definition`, and namespaces, with a geometry part and a motors part. It has no demo.
 
 New in the tools, so examples in several files are checked like any other: a fence such as ```` ```cpp file geometry.h ```` saves a file (a later block with the same name replaces it), and ```` ```bash run ```` runs its commands in a fresh folder holding the lesson's files so far; each must succeed, the last one's output is compared with the ```` ```output ```` block after it, and ```` ```bash run fails ```` expects the last command to fail. The page shows files with their names and commands as a terminal. 4 builds, all checked (102 checks across the course).
+
+## 28 November 2026: lesson 2.7, building with CMake; Part 2 complete
+
+Lesson 2.7 teaches a first `CMakeLists.txt` (`cmake_minimum_required`, `project`, the C++ standard, `add_executable`, warnings), configuring and building in a separate build folder, what CMake rebuilds after a change and why, libraries with `add_library` and `target_link_libraries` (two programs sharing one), `PRIVATE` and `PUBLIC`, the forgotten-source-file link error, Debug and Release builds, and how this maps onto ROS 2 packages. Its three builds are checked by running cmake for real (105 checks across the course; the checker now takes about a minute and a half, mostly cmake). The rebuild output quoted in the lesson was taken from a real rebuild after touching `main.cpp`.
+
+Part 2 (7 lessons) is complete. Next is Part 3, Classes.
