@@ -33,6 +33,7 @@ git add -A && git commit -m "..." && git push origin main
 - Demos are in `tools/assets/scenes.js` (see the comment at its top and `viz.js`). Shared parts: `makeRover`, `makeTrack`.
 - 3D uses three.js 0.147, kept in `tools/assets/vendor/`, because it is the last version that loads from a page opened straight from disk.
 - Robot models are designed with text-to-cad (https://github.com/earthtojake/text-to-cad): scripts in `cad/`, built with `cad run cad/<name>.py`. To install it: `uv tool install cad`, then `cad telemetry off`, then `cad server start`. Only the `cad` command is used; its agent plugins are not needed.
+- The checker needs g++, cmake and gdb; the workflow installs gdb.
 - Verify demos with headless Chrome on a page of their own. Screenshots of scrolled pages come out blank.
 - Anything painted on the floor in 3D must use `decal(material, layer)` in `scenes.js`, or it can vanish into the floor at low camera angles.
 
@@ -40,7 +41,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3 (3.1 to 3.5) is complete and live. Part 4 (4.1 to 4.5) is complete and live. Part 5 (5.1 to 5.7) is complete and live. Next: Part 6, Programs that run for real, starting with 6.1. Then the robotics parts, which `PLAN.md` lists and which are to be planned in detail once Part 6 is done.
-- Promises made in lessons, which later lessons must keep (remove each once kept): 6.1 must teach a debugger (1.10). 6.2 and 6.3 build on 3.5's fake sensor; 6.3 must show a fake clock that lets tests control time (5.5). 6.4 must mention that `shared_ptr` counts safely across threads (4.4). 6.5 must use `std::lock_guard` as RAII (4.3). 6.6 must use fixed-size types such as `std::int32_t` (4.1) and handle raw bytes as binary logs do (5.6).
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3 (3.1 to 3.5) is complete and live. Part 4 (4.1 to 4.5) is complete and live. Part 5 (5.1 to 5.7) is complete and live. Part 6: 6.1 written. Next: 6.2 Testing. Then the robotics parts, which `PLAN.md` lists and which are to be planned in detail once Part 6 is done.
+- Promises made in lessons, which later lessons must keep (remove each once kept): 6.2 must build its tests with the sanitizers (6.1). 6.2 and 6.3 build on 3.5's fake sensor; 6.3 must show a fake clock that lets tests control time (5.5). 6.4 must mention that `shared_ptr` counts safely across threads (4.4). 6.5 must use `std::lock_guard` as RAII (4.3). 6.6 must use fixed-size types such as `std::int32_t` (4.1) and handle raw bytes as binary logs do (5.6).
 - The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4), `ramp` (3.1), `heading` (3.2), `frames` (3.3), `diffdrive` (3.4), `sensors` (3.5), `rear` (4.2), `guard` (4.3), `window` (5.1), `median` (5.2), `filter` (5.3), `dropout` (5.4), `rate` (5.5), `replay` (5.6) and `templated` (5.7).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

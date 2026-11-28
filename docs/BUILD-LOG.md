@@ -261,3 +261,11 @@ Its demo, `templated`, shows odometry: two estimates of how far the robot has dr
 Caught on the way: the checker found the encoder line's last median recorded as 106 when the program prints 108 (the window then holds 9999, 106 and 108), and a rambling sentence in the section on template errors was rewritten with the real count of lines GCC prints. A `::: scene` line had been left in the lesson before any demo existed; rather than remove it, the odometry demo was written for it.
 
 Part 5 (7 lessons) is complete. Next is Part 6, Programs that run for real.
+
+## 28 November 2026: lesson 6.1, using a debugger
+
+Part 6 starts. Lesson 6.1 keeps lesson 1.10's promise of a debugger. On a program whose robot turns 5156.62 degrees instead of 90, it teaches building with `-g -O0` (and CMake's Debug build), a gdb session with `break`, `run`, `next` and `print` that finds a rate in degrees added to an angle in radians, the common commands, a conditional breakpoint, a backtrace of a crash through a null pointer, a watchpoint, core dumps, and the sanitizers: `-fsanitize=address` catching a read past the end of a vector, and `-fsanitize=undefined` catching an `int` overflow. 5 builds checked (177 across the course), including a real gdb session run in batch mode with only its printed values compared, the AddressSanitizer build that must fail, and the UndefinedBehaviorSanitizer's message. It has no demo.
+
+Every gdb session quoted was run for real. Two that were first written from memory were wrong and were replaced: the watchpoint session (set at the top of `main`, its first change is `heading` getting 0 from leftover memory, so it now starts from line 14) and the crash session (now from a real `crash.cpp`).
+
+The website workflow now installs gdb before checking the examples.
