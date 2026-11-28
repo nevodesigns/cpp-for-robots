@@ -359,3 +359,11 @@ New in the tools: Eigen. The checker compiles with `-I/usr/include/eigen3`, the 
 Caught by the checker: all three Eigen outputs were first typed as guesses; each was replaced by the output of the exact code in the lesson, and the prose quoting the leftover of `cos 90°` was updated. A task's answer said the calibration's largest error was about 5 mm; it is 4.4 mm, run and corrected.
 
 Part 7 (6 lessons) is complete. Next is Part 8, How robots move: kinematics.
+
+## 29 November 2026: lesson 8.1, odometry for a differential drive
+
+Part 8 starts. Lesson 8.1 teaches metres per tick, the distance and turn of a differential-drive robot from its two wheels, updating the pose with the heading halfway through each step, an `Odometry` class fed running encoder totals, reading 16-bit counters that wrap round with lesson 6.6's two's complement, and how errors in wheel radius, track width and slip grow without limit. 2 runnable examples, all checked (205 across the course).
+
+Its demo, `odometry`, drives the robot perfectly round a 2 m square twice while its odometry reads the same ticks with a track width and a wheel radius that are slightly wrong (sliders, in per cent). The true path and the odometry's path are drawn together, with a see-through robot where the odometry believes it is, and the readout gives the error in centimetres and degrees.
+
+Caught by the checker: the spin-on-the-spot example's heading was first written as 100 degrees; 1400 ticks of difference over the 0.43 m track is almost exactly 1 radian, 57.2 degrees, and the text now says so.

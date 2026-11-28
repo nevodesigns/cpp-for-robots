@@ -2522,5 +2522,76 @@
     }
   };
 
+  // ---- lesson 8.1: odometry with a slightly wrong track and wheel size, against the true square ----
+  var OD_TRACK = 0.43, OD_START = [1.5, 1.0], OD_SIDE = 2.0, OD_LAPS = 2;
+  function odRun(s) {
+    // true motion: drive a side, turn 90 degrees on the spot, four times a lap; in small steps
+    var steps = [], i, k;
+    for (var lap = 0; lap < OD_LAPS; lap++) for (k = 0; k < 4; k++) {
+      for (i = 0; i < 40; i++) steps.push({ dl: OD_SIDE / 40, dr: OD_SIDE / 40 });
+      for (i = 0; i < 20; i++) { var w = (Math.PI / 2) / 20 * OD_TRACK / 2; steps.push({ dl: -w, dr: w }); }
+    }
+    var tr = { x: OD_START[0], y: OD_START[1], h: 0 }, od = { x: OD_START[0], y: OD_START[1], h: 0 }, out = [];
+    var rs = 1 + s.radius_error / 100, tb = OD_TRACK * (1 - s.track_error / 100);   // what the code believes
+    function step(p, dl, dr, track) { var d = (dl + dr) / 2, dt = (dr - dl) / track; p.x += d * Math.cos(p.h + dt / 2); p.y += d * Math.sin(p.h + dt / 2); p.h += dt; }
+    out.push({ tx: tr.x, ty: tr.y, th: tr.h, ox: od.x, oy: od.y, oh: od.h });
+    steps.forEach(function (st) {
+      step(tr, st.dl, st.dr, OD_TRACK);
+      step(od, st.dl * rs, st.dr * rs, tb);        // the same ticks, read with the believed sizes
+      out.push({ tx: tr.x, ty: tr.y, th: tr.h, ox: od.x, oy: od.y, oh: od.h });
+    });
+    return out;
+  }
+  S.odometry = {
+    title: "Odometry drifting from the truth",
+    animate: true,
+    aspect: 0.62,
+    duration: function () { return 8000; },
+    camera3d: { position: [2.6, -2.6, 5.2], target: [2.6, 2.1, 0] },
+    controls: [
+      { key: "track_error", label: "track believed too small by", min: -3, max: 3, step: 0.5, value: 1, unit: "%", digits: 1 },
+      { key: "radius_error", label: "wheel believed too big by", min: -3, max: 3, step: 0.5, value: 0, unit: "%", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = odRun(s), r = run[Math.round(s.t * (run.length - 1))], e = Math.hypot(r.ox - r.tx, r.oy - r.ty);
+      var he = (r.oh - r.th) * 180 / Math.PI;
+      return "the odometry is <b>" + (e * 100).toFixed(1) + " cm</b> from the truth, heading off by <b>" + he.toFixed(1) + "&deg;</b>, after " +
+        (Math.round(s.t * (run.length - 1)) / (run.length - 1) * OD_LAPS * 4 * OD_SIDE).toFixed(1) + " m of driving";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = odRun(s), k = Math.round(s.t * (run.length - 1)), R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y;
+      function path(fx, fy, col, dash) { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash); ctx.beginPath();
+        for (var i = 0; i <= k; i++) { if (i === 0) ctx.moveTo(X(run[i][fx]), Y(run[i][fy])); else ctx.lineTo(X(run[i][fx]), Y(run[i][fy])); } ctx.stroke(); ctx.setLineDash([]); }
+      path("tx", "ty", th.accent, []); path("ox", "oy", "#c2412d", [6, 4]);
+      var r = run[k], sz = Math.max(8, R.u * 0.2);
+      ctx.globalAlpha = 0.45; drawRoverTop(ctx, X(r.ox), Y(r.oy), r.oh, sz, th); ctx.globalAlpha = 1;
+      drawRoverTop(ctx, X(r.tx), Y(r.ty), r.th, sz, th);
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillStyle = th.accent; ctx.fillText("where it", X(ROOM_W) + 10, Y(ROOM_H) + 14); ctx.fillText("really went", X(ROOM_W) + 10, Y(ROOM_H) + 29);
+      ctx.fillStyle = "#c2412d"; ctx.fillText("where odometry", X(ROOM_W) + 10, Y(ROOM_H) + 50); ctx.fillText("says it went", X(ROOM_W) + 10, Y(ROOM_H) + 65);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var good = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), bad = new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 });
+      var real = makeRover(T, th.accent); scene.add(real.group);
+      var ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.4; m.material.depthWrite = false; } m.castShadow = false; });
+      scene.add(ghost.group);
+      var tl = [], ol = [];
+      for (var i = 0; i < 64; i++) { var a = floorBar(T, good, 0.03), b = floorBar(T, bad, 0.03); scene.add(a); scene.add(b); tl.push(a); ol.push(b); }
+      return { real: real, ghost: ghost, tl: tl, ol: ol };
+    },
+    update3d: function (h, s) {
+      var run = odRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k], n = h.tl.length, per = (run.length - 1) / n;
+      for (var i = 0; i < n; i++) {   // the two trails, in 64 pieces each
+        var a = Math.round(i * per), b = Math.min(k, Math.round((i + 1) * per));
+        if (a < k) { h.tl[i].setEnds(run[a].tx, run[a].ty, run[b].tx, run[b].ty, 0.003); h.ol[i].setEnds(run[a].ox, run[a].oy, run[b].ox, run[b].oy, 0.004); }
+        else { h.tl[i].visible = false; h.ol[i].visible = false; }
+      }
+      h.real.group.position.set(r.tx, r.ty, 0); h.real.group.rotation.z = r.th;
+      h.ghost.group.position.set(r.ox, r.oy, 0.001); h.ghost.group.rotation.z = r.oh;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
