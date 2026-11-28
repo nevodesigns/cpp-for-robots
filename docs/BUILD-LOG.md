@@ -269,3 +269,7 @@ Part 6 starts. Lesson 6.1 keeps lesson 1.10's promise of a debugger. On a progra
 Every gdb session quoted was run for real. Two that were first written from memory were wrong and were replaced: the watchpoint session (set at the top of `main`, its first change is `heading` getting 0 from leftover memory, so it now starts from line 14) and the crash session (now from a real `crash.cpp`).
 
 The website workflow now installs gdb before checking the examples.
+
+## 28 November 2026: lesson 6.2, testing
+
+Lesson 6.2 keeps lesson 6.1's promise to build tests with the sanitizers. It teaches a test as a program with a small `check` function and an exit code, choosing test cases (ordinary values, edges, and the strange), a real bug found by the test for `NaN` (every comparison with `NaN` is false, so `clamp_speed` passed it straight to the motors) and its fix with `std::isnan`, kept as a regression test, comparing `double`s with a tolerance and default arguments, why `assert` is not a safety check (`NDEBUG` removes it in release builds), tests in CMake with `enable_testing`, `add_test` and CTest, built with `-fsanitize=address,undefined`, test frameworks (GoogleTest, Catch2, doctest), and what makes code testable. 3 builds checked (180 across the course): the test that must fail on the first limiter, the same test passing after the fix, and CTest's summary from a real CMake build. It has no demo.
