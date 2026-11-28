@@ -397,3 +397,13 @@ Lesson 8.5 keeps lesson 8.4's promise to show singularities in the Jacobian. It 
 Its demo, `jacobian`, draws at the gripper the ellipse of every speed reachable with joint speeds of one radian a second, and the Jacobian's two columns as arrows (red for the shoulder, blue for the elbow). As the elbow straightens, the ellipse flattens into a line and the readout warns of the singularity.
 
 Caught on the way: my first trial of the straight-line motion drove the hand towards a point beyond the arm's reach and went wild; the lesson uses a line inside the workspace. A task's joint speeds near the singularity were first written as 0.17 and -0.38 rad/s; computed, they are 0.95 and -2.1, which makes the point more strongly.
+
+## 29 November 2026: lesson 8.6, simulating motion over time; Part 8 complete
+
+Lesson 8.6 keeps lesson 8.2's promise to look at Euler integration. It teaches kinematics against dynamics, Newton's second law and a robot's state, explicit Euler on a 12 kg robot speeding up against rolling resistance and drag towards 2.71 m/s, explicit Euler gaining energy on a frictionless spring (a 0.1 m swing grows to 12.9 m in 10 s) against semi-implicit Euler holding it at 0.1 m, why, choosing the time step (halve it and compare), Runge-Kutta and physics engines, and torque and moment of inertia for joints. 2 runnable examples, all checked (211 across the course).
+
+Its demo, `integrate`, hangs a weight on a coil spring from a frame (the coil is a tube along a helix, stretched each frame), with sliders for the method and the time step; the 2D view plots the simulated motion against the true swing.
+
+Caught by the checker: the robot run's recorded numbers were first typed with small errors and were replaced by the real output. A task claimed a heavier robot keeps the same top speed; that holds in the program, where rolling resistance is a fixed number, but real rolling resistance grows with weight (to 4.71 N at 24 kg, lowering the top speed to 2.41 m/s, computed), and the answer now says both.
+
+Part 8 (6 lessons) is complete. Next is Part 9, Control.

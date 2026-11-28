@@ -2895,5 +2895,71 @@
     }
   };
 
+  // ---- lesson 8.6: a mass on a spring, stepped by explicit or semi-implicit Euler ----
+  var IG_K = 100, IG_T = 10, IG_X0 = 0.1, IG_REST = 0.45, IG_TOP = 0.9;
+  function igRun(s) {   // positions every step for 10 s; the true answer is 0.1 cos(10 t)
+    var dt = s.dt / 1000, x = IG_X0, v = 0, out = [{ t: 0, x: x }];
+    for (var t = dt; t <= IG_T + 1e-9; t += dt) {
+      var a = -IG_K * x;
+      if (s.method) { v += a * dt; x += v * dt; } else { var nx = x + v * dt; v += a * dt; x = nx; }
+      out.push({ t: t, x: x });
+      if (!isFinite(x) || Math.abs(x) > 1e6) break;
+    }
+    return out;
+  }
+  function igAt(run, t) { var k = 0; while (k < run.length - 1 && run[k + 1].t <= t) k++; return run[k]; }
+  S.integrate = {
+    title: "A spring, stepped two ways",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 8000; },
+    camera3d: { position: [1.1, -1.4, 0.7], target: [0, 0, 0.45] },
+    zoom: [0.4, 8],
+    controls: [
+      { key: "method", label: "method (0 explicit, 1 semi-implicit)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "dt", label: "time step", min: 2, max: 40, step: 1, value: 10, unit: "ms" }
+    ],
+    readout: function (s) {
+      var run = igRun(s), now = igAt(run, s.t * IG_T), big = 0;
+      run.forEach(function (p) { if (p.t <= s.t * IG_T) big = Math.max(big, Math.abs(p.x)); });
+      return "t = " + (s.t * IG_T).toFixed(1) + " s &nbsp; true position " + fmt(IG_X0 * Math.cos(10 * s.t * IG_T)) + " m &nbsp; simulated <b>" + (Math.abs(now.x) < 1e5 ? fmt(now.x) : "huge") + " m</b> &nbsp; " +
+        "biggest swing so far " + (big < 1e5 ? fmt(big) : "huge") + " m" + (big > 0.12 ? " &nbsp; <span class=\"over\">gaining energy from nowhere</span>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = igRun(s), tn = s.t * IG_T, gx = 50, gy = 14, gw = w - gx - 16, gh = h - 40;
+      function X(t) { return gx + t / IG_T * gw; } function Y(x) { return gy + gh / 2 - Math.max(-0.35, Math.min(0.35, x)) / 0.35 * gh / 2; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [-0.3, -0.1, 0.1, 0.3].forEach(function (v) { ctx.fillText(v + " m", gx - 4, Y(v) + 4); ctx.beginPath(); ctx.moveTo(gx, Y(v)); ctx.lineTo(gx + gw, Y(v)); ctx.stroke(); });
+      ctx.textAlign = "center"; for (var t = 0; t <= IG_T; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath();
+      for (var i = 0; i <= 400; i++) { var tt = i / 400 * tn; if (i) ctx.lineTo(X(tt), Y(IG_X0 * Math.cos(10 * tt))); else ctx.moveTo(X(tt), Y(IG_X0)); } ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = s.method ? th.accent : "#c2412d"; ctx.lineWidth = 2; ctx.beginPath();
+      for (var j = 0; j < run.length && run[j].t <= tn; j++) { if (j) ctx.lineTo(X(run[j].t), Y(run[j].x)); else ctx.moveTo(X(0), Y(run[0].x)); } ctx.stroke();
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim; ctx.fillText("dashed: the true swing, 0.1 m", gx + 6, gy + 14);
+      ctx.fillStyle = s.method ? th.accent : "#c2412d"; ctx.fillText(s.method ? "semi-implicit Euler" : "explicit Euler", gx + 6, gy + 28);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(20, 20), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; scene.add(floor);
+      var metal = new T.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.7, roughness: 0.35 });
+      var post = new T.Mesh(new T.BoxGeometry(0.04, 0.04, IG_TOP), metal); post.position.set(-0.25, 0, IG_TOP / 2); post.castShadow = true; scene.add(post);
+      var beam = new T.Mesh(new T.BoxGeometry(0.3, 0.04, 0.04), metal); beam.position.set(-0.12, 0, IG_TOP); beam.castShadow = true; scene.add(beam);
+      var base = new T.Mesh(new T.BoxGeometry(0.3, 0.3, 0.02), metal); base.position.set(-0.25, 0, 0.01); base.receiveShadow = true; scene.add(base);
+      // a coil spring, as a tube along a helix of unit height, stretched to length each frame
+      var pts = []; for (var i = 0; i <= 400; i++) { var a = i / 400 * Math.PI * 2 * 14; pts.push(new T.Vector3(Math.cos(a) * 0.03, Math.sin(a) * 0.03, -i / 400)); }
+      var coil = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 800, 0.004, 8, false), new T.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.8, roughness: 0.25 }));
+      coil.position.set(0, 0, IG_TOP - 0.02); coil.castShadow = true; scene.add(coil);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var weight = new T.Mesh(new Rounded(0.1, 0.1, 0.08, 3, 0.012), new T.MeshStandardMaterial({ color: new T.Color(th.accent), metalness: 0.3, roughness: 0.4 })); weight.castShadow = true; scene.add(weight);
+      return { coil: coil, weight: weight };
+    },
+    update3d: function (h, s) {
+      var now = igAt(igRun(s), s.t * IG_T), x = Math.max(-0.3, Math.min(0.3, now.x)), bottom = IG_REST - x;   // x up is positive
+      var len = IG_TOP - 0.02 - (bottom + 0.04);
+      h.coil.scale.set(1, 1, Math.max(0.02, len)); h.weight.position.set(0, 0, bottom);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
