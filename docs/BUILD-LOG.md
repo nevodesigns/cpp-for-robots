@@ -389,3 +389,11 @@ Lesson 8.4 keeps lesson 8.3's promise to find both elbow solutions. It teaches t
 Its demo, `ik`, puts a cup on the table with sliders and a switch for the elbow's side; the arm reaches for it (Play swings it from straight out), with the other solution faint in 2D, and a cup out of reach turns red while the arm points at it, fully stretched. New shared pieces: `armIK` and `makeCup`.
 
 Caught by the checker, a real bug worth teaching: the fully stretched target (0.55, 0) came back "out of reach", because the cosine computes as 1.0000000000000004. The code now allows a tiny tolerance and clamps before `acos`, and the lesson explains it. The cup's angles in the text (first written as 7.1, 82.8 and 63.4 degrees) were replaced by the real ones, 1.0, 77.5 and 70.1, and a task's answers for a target behind the shoulder were recomputed (103.0 and 189.6 degrees).
+
+## 29 November 2026: lesson 8.5, velocities and the Jacobian
+
+Lesson 8.5 keeps lesson 8.4's promise to show singularities in the Jacobian. It teaches the Jacobian as the matrix turning joint speeds into gripper speed (its columns, one per joint), working it out by differentiating forward kinematics and checking it by finite differences (the two agree to six figures), inverting it to move the gripper in a straight line by resolved-rate control (20 cm left, less than half a millimetre off the line, checked by running it), `det J = L1 L2 sin θ2` and the singularities where it is zero, why joint speeds explode near them, and how robots cope (avoiding them, limiting speeds, damped least squares). 1 runnable example, all checked (209 across the course).
+
+Its demo, `jacobian`, draws at the gripper the ellipse of every speed reachable with joint speeds of one radian a second, and the Jacobian's two columns as arrows (red for the shoulder, blue for the elbow). As the elbow straightens, the ellipse flattens into a line and the readout warns of the singularity.
+
+Caught on the way: my first trial of the straight-line motion drove the hand towards a point beyond the arm's reach and went wild; the lesson uses a line inside the workspace. A task's joint speeds near the singularity were first written as 0.17 and -0.38 rad/s; computed, they are 0.95 and -2.1, which makes the point more strongly.

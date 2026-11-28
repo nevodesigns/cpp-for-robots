@@ -2834,5 +2834,66 @@
     }
   };
 
+  // ---- lesson 8.5: the Jacobian, drawn as the ellipse of reachable gripper speeds ----
+  var JC_K = 0.35;   // drawing scale: metres on the table per m/s of gripper speed
+  function armJ(t1, t2) {
+    var s1 = Math.sin(t1), c1 = Math.cos(t1), s12 = Math.sin(t1 + t2), c12 = Math.cos(t1 + t2);
+    return [-ARM_L1 * s1 - ARM_L2 * s12, -ARM_L2 * s12, ARM_L1 * c1 + ARM_L2 * c12, ARM_L2 * c12];   // a b c d
+  }
+  function jcEllipse(J, gx, gy) {   // the gripper speeds for every joint-speed direction of length 1
+    var pts = [];
+    for (var i = 0; i <= 64; i++) { var f = i / 64 * Math.PI * 2, w1 = Math.cos(f), w2 = Math.sin(f);
+      pts.push([gx + JC_K * (J[0] * w1 + J[1] * w2), gy + JC_K * (J[2] * w1 + J[3] * w2)]); }
+    return pts;
+  }
+  S.jacobian = {
+    title: "The Jacobian as an ellipse",
+    aspect: 0.6,
+    camera3d: { position: [0.55, -0.75, 1.0], target: [0.2, 0.15, 0.0] },
+    zoom: [0.3, 6],
+    controls: [
+      { key: "shoulder", label: "shoulder θ1", min: -180, max: 180, step: 5, value: 30, unit: "deg" },
+      { key: "elbow", label: "elbow θ2", min: -180, max: 180, step: 1, value: 45, unit: "deg" }
+    ],
+    readout: function (s) {
+      var t1 = s.shoulder * Math.PI / 180, t2 = s.elbow * Math.PI / 180, J = armJ(t1, t2), det = J[0] * J[3] - J[1] * J[2];
+      return "J = | " + J[0].toFixed(3) + " &nbsp;" + J[1].toFixed(3) + " ; " + J[2].toFixed(3) + " &nbsp;" + J[3].toFixed(3) + " | &nbsp; det J = L1 L2 sin &theta;2 = <b>" + det.toFixed(4) + "</b>" +
+        (Math.abs(det) < 0.008 ? " &nbsp; <span class=\"over\">near a singularity: some directions need huge joint speeds</span>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var t1 = s.shoulder * Math.PI / 180, t2 = s.elbow * Math.PI / 180, f = armFK(t1, t2), J = armJ(t1, t2), u = Math.min(w, h) / 1.4, ox = w / 2, oy = h / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.lineCap = "round"; ctx.strokeStyle = th.ink; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(X(f.ex), Y(f.ey)); ctx.stroke();
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(f.ex), Y(f.ey)); ctx.lineTo(X(f.gx), Y(f.gy)); ctx.stroke(); ctx.lineCap = "butt";
+      var el = jcEllipse(J, f.gx, f.gy);
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.18; ctx.beginPath(); el.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); }); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.stroke();
+      [[0, 2, "#c2412d", "shoulder"], [1, 3, "#2f6fd0", "elbow"]].forEach(function (c) {
+        ctx.strokeStyle = c[2]; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(f.gx), Y(f.gy)); ctx.lineTo(X(f.gx + JC_K * J[c[0]]), Y(f.gy + JC_K * J[c[1]])); ctx.stroke();
+      });
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(ox, oy, 6, 0, 7); ctx.arc(X(f.ex), Y(f.ey), 6, 0, 7); ctx.fill();
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillStyle = "#c2412d"; ctx.fillText("red: the gripper's speed when only the shoulder turns", 10, 16);
+      ctx.fillStyle = "#2f6fd0"; ctx.fillText("blue: when only the elbow turns", 10, 31);
+      ctx.fillStyle = th.accent; ctx.fillText("green: every speed with joint speeds of 1 rad/s", 10, 46);
+    },
+    setup3d: function (T, scene, th) {
+      makeTable(T, scene, th);
+      var arm = makeArm(T, th); scene.add(arm.group);
+      var fill = new T.Mesh(new T.BufferGeometry(), decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.3, roughness: 0.9, side: T.DoubleSide }), 2)); scene.add(fill);
+      function m(c) { return new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.5 }); }
+      var c1 = floorBar(T, m("#c2412d"), 0.01), c2 = floorBar(T, m("#2f6fd0"), 0.01); scene.add(c1); scene.add(c2);
+      return { arm: arm, fill: fill, c1: c1, c2: c2, T: T };
+    },
+    update3d: function (h, s, T) {
+      var t1 = s.shoulder * Math.PI / 180, t2 = s.elbow * Math.PI / 180, f = armFK(t1, t2), J = armJ(t1, t2);
+      h.arm.shoulder.rotation.z = t1; h.arm.elbow.rotation.z = t2;
+      var el = jcEllipse(J, f.gx, f.gy), pos = [];
+      for (var i = 0; i < el.length - 1; i++) pos.push(f.gx, f.gy, 0.003, el[i][0], el[i][1], 0.003, el[i + 1][0], el[i + 1][1], 0.003);
+      h.fill.geometry.dispose(); var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); h.fill.geometry = g;
+      h.c1.setEnds(f.gx, f.gy, f.gx + JC_K * J[0], f.gy + JC_K * J[2], 0.005); h.c2.setEnds(f.gx, f.gy, f.gx + JC_K * J[1], f.gy + JC_K * J[3], 0.005);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
