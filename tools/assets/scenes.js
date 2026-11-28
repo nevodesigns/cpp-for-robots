@@ -2684,5 +2684,88 @@
     }
   };
 
+  // ---- a two-link arm on a table (lessons 8.3 to 8.5): link lengths 0.30 and 0.25 m ----
+  var ARM_L1 = 0.30, ARM_L2 = 0.25, ARM_Z = 0.16;
+  function armFK(t1, t2) {
+    var ex = ARM_L1 * Math.cos(t1), ey = ARM_L1 * Math.sin(t1);
+    return { ex: ex, ey: ey, gx: ex + ARM_L2 * Math.cos(t1 + t2), gy: ey + ARM_L2 * Math.sin(t1 + t2) };
+  }
+  function makeTable(T, scene, th) {
+    var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+    floor.receiveShadow = true; floor.position.z = -0.8; scene.add(floor);
+    var top = new T.Mesh(new T.BoxGeometry(1.5, 1.4, 0.04), new T.MeshStandardMaterial({ color: th.dark ? 0x5a4a3a : 0xb89a74, roughness: 0.7 }));
+    top.position.set(0.1, 0, -0.02); top.receiveShadow = true; top.castShadow = true; scene.add(top);
+    var legM = new T.MeshStandardMaterial({ color: 0x3a4049, metalness: 0.5, roughness: 0.4 });
+    [[-0.6, -0.65], [0.8, -0.65], [-0.6, 0.65], [0.8, 0.65]].forEach(function (p) {
+      var leg = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.76), legM); leg.position.set(p[0], p[1], -0.42); leg.castShadow = true; scene.add(leg);
+    });
+  }
+  function makeArm(T, th) {
+    var g = new T.Group(), Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+    var dark = new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.35, roughness: 0.45 }), metal = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.8, roughness: 0.3 });
+    var paint = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.5 });
+    function add(parent, mesh, x, y, z) { mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; }
+    var base = add(g, new T.Mesh(new T.CylinderGeometry(0.07, 0.085, 0.12, 40), dark), 0, 0, 0.06); base.rotation.x = Math.PI / 2;
+    var shoulder = new T.Group(); shoulder.position.z = 0.12; g.add(shoulder);
+    var m1 = add(shoulder, new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.05, 32), paint), 0, 0, 0.025); m1.rotation.x = Math.PI / 2;
+    add(shoulder, new T.Mesh(new Rounded(ARM_L1 + 0.08, 0.07, 0.035, 3, 0.012), dark), ARM_L1 / 2, 0, 0.05);
+    var elbow = new T.Group(); elbow.position.set(ARM_L1, 0, 0.05); shoulder.add(elbow);
+    var m2 = add(elbow, new T.Mesh(new T.CylinderGeometry(0.04, 0.04, 0.05, 32), paint), 0, 0, 0.035); m2.rotation.x = Math.PI / 2;
+    add(elbow, new T.Mesh(new Rounded(ARM_L2 + 0.06, 0.055, 0.03, 3, 0.01), dark), ARM_L2 / 2, 0, 0.065);
+    // the gripper hangs down at the end of link 2: a rod and two fingers
+    var tool = new T.Group(); tool.position.set(ARM_L2, 0, 0.065); elbow.add(tool);
+    var rod = add(tool, new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.14, 16), metal), 0, 0, -0.07); rod.rotation.x = Math.PI / 2;
+    add(tool, new T.Mesh(new T.BoxGeometry(0.05, 0.02, 0.012), dark), 0, 0, -0.14);
+    [-0.018, 0.018].forEach(function (y) { add(tool, new T.Mesh(new T.BoxGeometry(0.01, 0.008, 0.05), metal), 0, y, -0.17); });
+    return { group: g, shoulder: shoulder, elbow: elbow, tool: tool };
+  }
+  S.arm = {
+    title: "A two-link arm on a table",
+    aspect: 0.6,
+    camera3d: { position: [0.9, -0.9, 0.85], target: [0.15, 0.05, 0.05] },
+    zoom: [0.3, 6],
+    controls: [
+      { key: "shoulder", label: "shoulder θ1", min: -180, max: 180, step: 5, value: 30, unit: "deg" },
+      { key: "elbow", label: "elbow θ2", min: -150, max: 150, step: 5, value: 45, unit: "deg" }
+    ],
+    readout: function (s) {
+      var f = armFK(s.shoulder * Math.PI / 180, s.elbow * Math.PI / 180);
+      return "elbow at (" + fmt(f.ex) + ", " + fmt(f.ey) + ") &nbsp; link 2 points at &theta;1 + &theta;2 = " + (s.shoulder + s.elbow) + "&deg; &nbsp; gripper at <b>(" + fmt(f.gx) + ", " + fmt(f.gy) + ")</b>, " +
+        fmt(Math.hypot(f.gx, f.gy)) + " m from the shoulder";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var t1 = s.shoulder * Math.PI / 180, t2 = s.elbow * Math.PI / 180, f = armFK(t1, t2), u = Math.min(w, h) / 1.3, ox = w / 2, oy = h / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      // the workspace ring
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.1; ctx.beginPath(); ctx.arc(ox, oy, (ARM_L1 + ARM_L2) * u, 0, Math.PI * 2);
+      ctx.moveTo(ox + Math.abs(ARM_L1 - ARM_L2) * u, oy); ctx.arc(ox, oy, Math.abs(ARM_L1 - ARM_L2) * u, 0, Math.PI * 2, true); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(ox, oy, (ARM_L1 + ARM_L2) * u, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(X(-0.6), oy); ctx.lineTo(X(0.6), oy); ctx.stroke();
+      // the links, and the angles
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(X(f.ex), Y(f.ey)); ctx.stroke();
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(f.ex), Y(f.ey)); ctx.lineTo(X(f.gx), Y(f.gy)); ctx.stroke(); ctx.lineCap = "butt";
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ox, oy, 0.08 * u, 0, -t1, t1 > 0); ctx.stroke();
+      ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(X(f.ex), Y(f.ey)); ctx.lineTo(X(f.ex + Math.cos(t1) * 0.1), Y(f.ey + Math.sin(t1) * 0.1)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(X(f.ex), Y(f.ey), 0.06 * u, -t1, -(t1 + t2), t2 > 0); ctx.stroke();
+      [[0, 0], [f.ex, f.ey]].forEach(function (p) { ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 7, 0, 7); ctx.fill(); });
+      ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(f.gx), Y(f.gy), 6, 0, 7); ctx.fill();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillText("shaded: every point the gripper can reach", 10, 16);
+    },
+    setup3d: function (T, scene, th) {
+      makeTable(T, scene, th);
+      var ring = new T.Mesh(new T.RingGeometry(Math.abs(ARM_L1 - ARM_L2), ARM_L1 + ARM_L2, 96), decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.18, roughness: 0.9 }), 2));
+      ring.position.z = 0.002; scene.add(ring);
+      var arm = makeArm(T, th); scene.add(arm.group);
+      var mark = new T.Mesh(new T.CircleGeometry(0.015, 24), decal(new T.MeshStandardMaterial({ color: 0xd9622b }), 2)); scene.add(mark);
+      return { arm: arm, mark: mark };
+    },
+    update3d: function (h, s) {
+      var t1 = s.shoulder * Math.PI / 180, t2 = s.elbow * Math.PI / 180, f = armFK(t1, t2);
+      h.arm.shoulder.rotation.z = t1; h.arm.elbow.rotation.z = t2;
+      h.mark.position.set(f.gx, f.gy, 0.003);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

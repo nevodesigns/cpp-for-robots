@@ -375,3 +375,9 @@ Lesson 8.2 teaches what a car-like robot cannot do (non-holonomic constraints), 
 New in the demos: `makeCar`, a small car-like robot whose origin is its back axle, with front wheels on pivots, and `ackermann()`, which splits the bicycle model's angle into the two front wheels' angles. Its demo, `bicycle`, sets the steering and drives the circle: in 3D the car with its front wheels turned, the circle and a post at its centre; in 2D the path, the circle, the centre of rotation and the lines from it to both axles.
 
 Caught by the checker: the recorded output differed in the last digits from the real run, and the Ackermann angles in the text and a task (23.7 and 16.9, then 50 and 27) were hand-worked wrongly; computed, they are 23.3 and 17.5, and 45.0 and 28.3.
+
+## 29 November 2026: lesson 8.3, a two-link arm: forward kinematics
+
+Lesson 8.3 teaches links, revolute joints and joint variables, the elbow's angle measured relative to link 1, forward kinematics for a flat two-link arm (links of 0.30 and 0.25 m, checked at five poses against pictures), the same calculation as a chain of lesson 7.3's transforms (one per joint and link, the form that grows to any arm), the workspace as a ring between `|L1 - L2|` and `L1 + L2`, and how joint limits cut it down. 1 runnable example, all checked (207 across the course).
+
+New in the demos: `makeTable` (a table with legs and a wooden top) and `makeArm` (a SCARA-style arm: base column, shoulder and elbow motors, two links, a gripper rod with two fingers, each joint a `T.Group` turned by its angle), and `armFK`. Its demo, `arm`, has sliders for both joints; the 3D arm sits on its table with the reachable ring painted on it and a mark under the gripper, and the 2D view draws the arm from above with both angles marked.
