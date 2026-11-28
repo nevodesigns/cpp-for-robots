@@ -1201,5 +1201,87 @@
     }
   };
 
+  // ---- lesson 3.5: three kinds of DistanceSensor, one question, three honest answers ----
+  // The robot faces +x with its sensors on its nose. The wall is 3 m long, D metres ahead, tilted by the slider.
+  var SN_NOSE = 0.31, SN_HALF = 1.5, SN_MAX = 4;
+  function snRay(s, deg) {   // distance from the nose along a ray at deg degrees, to the wall or SN_MAX
+    var a = s.wall * Math.PI / 180, th = deg * Math.PI / 180, den = Math.cos(th - a);
+    if (den <= 1e-9) return SN_MAX;
+    var t = s.dist * Math.cos(a) / den, hx = t * Math.cos(th) - s.dist, hy = t * Math.sin(th);
+    var along = -hx * Math.sin(a) + hy * Math.cos(a);   // how far along the wall from its middle
+    return Math.abs(along) <= SN_HALF && t <= SN_MAX ? t : SN_MAX;
+  }
+  function snSensors(s) {
+    var us = SN_MAX, usDeg = 0, li = SN_MAX, liDeg = 0;
+    for (var d = -15; d <= 15; d += 0.25) { var r = snRay(s, d); if (r < us) { us = r; usDeg = d; } }
+    for (var k = -30; k <= 30; k++) { var q = snRay(s, k); if (q < li) { li = q; liDeg = k; } }
+    return { us: us, usDeg: usDeg, ir: snRay(s, 0), li: li, liDeg: liDeg };
+  }
+  var SN_COL = { us: "#c98a12", ir: "#c2412d", li: "#0b7a5c" };
+  S.sensors = {
+    title: "One interface, three sensors",
+    aspect: 0.56,
+    camera3d: { position: [-0.9, -2.4, 2.0], target: [1.2, 0.1, 0.2] },
+    zoom: [0.8, 14],
+    controls: [
+      { key: "wall", label: "wall tilt", min: -60, max: 60, step: 5, value: 25, unit: "deg" },
+      { key: "dist", label: "wall ahead", min: 0.4, max: 2.5, step: 0.05, value: 1.5, unit: "m", digits: 2 }
+    ],
+    readout: function (s) {
+      var r = snSensors(s);
+      function f(v) { return v >= SN_MAX ? "nothing within 4 m" : v.toFixed(3) + " m"; }
+      return "Ultrasonic::distance_m() = <b>" + f(r.us) + "</b> (its cone of sound is 30&deg; wide)<br>" +
+        "InfraredTof::distance_m() = <b>" + f(r.ir) + "</b> (one narrow beam, straight ahead)<br>" +
+        "LidarFront::distance_m() = <b>" + f(r.li) + "</b> (the nearest of 61 rays, at " + r.liDeg + "&deg;)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var r = snSensors(s), u = Math.min((w - 40) / 3.6, (h - 30) / 3.2), ox = 30 + 0.5 * u, oy = h / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      var a = s.wall * Math.PI / 180, px = SN_NOSE + s.dist, dx = -Math.sin(a) * SN_HALF, dy = Math.cos(a) * SN_HALF;
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X(px - dx), Y(-dy)); ctx.lineTo(X(px + dx), Y(dy)); ctx.stroke();
+      // the ultrasonic cone, the lidar's rays, the infrared beam
+      ctx.globalAlpha = 0.16; ctx.fillStyle = SN_COL.us; ctx.beginPath(); ctx.moveTo(X(SN_NOSE), Y(0));
+      ctx.arc(X(SN_NOSE), Y(0), r.us * u, 15 * Math.PI / 180, -15 * Math.PI / 180, true); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = SN_COL.us; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(SN_NOSE), Y(0), r.us * u, 15 * Math.PI / 180, -15 * Math.PI / 180, true); ctx.stroke();
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = SN_COL.li; ctx.lineWidth = 1;
+      for (var k = -30; k <= 30; k += 2) { var t = snRay(s, k), q = k * Math.PI / 180; ctx.beginPath(); ctx.moveTo(X(SN_NOSE), Y(0)); ctx.lineTo(X(SN_NOSE + t * Math.cos(q)), Y(t * Math.sin(q))); ctx.stroke(); }
+      ctx.globalAlpha = 1; var lq = r.liDeg * Math.PI / 180; ctx.strokeStyle = SN_COL.li; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(X(SN_NOSE), Y(0)); ctx.lineTo(X(SN_NOSE + r.li * Math.cos(lq)), Y(r.li * Math.sin(lq))); ctx.stroke();
+      ctx.strokeStyle = SN_COL.ir; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(SN_NOSE), Y(0.01)); ctx.lineTo(X(SN_NOSE + r.ir), Y(0.01)); ctx.stroke();
+      drawRoverTop(ctx, X(0), Y(0), 0, 0.28 * u, th);
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      [["us", "ultrasonic", r.us], ["ir", "infrared", r.ir], ["li", "lidar", r.li]].forEach(function (e, i) {
+        ctx.fillStyle = SN_COL[e[0]]; ctx.fillText(e[1] + ": " + (e[2] >= SN_MAX ? "none" : e[2].toFixed(3) + " m"), 12, 18 + i * 17);
+      });
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var wall = new T.Mesh(new T.BoxGeometry(0.12, SN_HALF * 2, 0.7), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      function beamMat(c, o) { return new T.MeshStandardMaterial({ color: new T.Color(c), emissive: new T.Color(c), emissiveIntensity: 0.5, transparent: true, opacity: o, depthWrite: false }); }
+      // the ultrasonic cone: a cone of sound, 30 degrees across, as long as the distance it reports
+      var cone = new T.Mesh(new T.ConeGeometry(Math.tan(15 * Math.PI / 180), 1, 40, 1, true), beamMat(SN_COL.us, 0.18));
+      cone.geometry.translate(0, -0.5, 0); cone.geometry.rotateZ(Math.PI / 2); scene.add(cone);
+      var ir = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), beamMat(SN_COL.ir, 0.95)); ir.geometry.rotateZ(Math.PI / 2); scene.add(ir);
+      var lines = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: new T.Color(SN_COL.li), transparent: true, opacity: 0.45 })); scene.add(lines);
+      var best = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 1, 8), beamMat(SN_COL.li, 0.95)); best.geometry.rotateZ(Math.PI / 2); scene.add(best);
+      return { wall: wall, cone: cone, ir: ir, lines: lines, best: best, T: T };
+    },
+    update3d: function (h, s, T) {
+      var r = snSensors(s), a = s.wall * Math.PI / 180, z = 0.3;
+      h.wall.position.set(SN_NOSE + s.dist + Math.cos(a) * 0.06, Math.sin(a) * 0.06, 0.35); h.wall.rotation.z = a;
+      // the cone points along +x from the nose: its tip at the nose, its open end at the reported distance
+      h.cone.position.set(SN_NOSE, 0, z + 0.02); h.cone.scale.set(r.us, r.us, r.us);   // the geometry's tip is at its origin
+      h.ir.position.set(SN_NOSE + r.ir / 2, 0, z - 0.05); h.ir.scale.set(r.ir, 1, 1);
+      var pos = [];
+      for (var k = -30; k <= 30; k += 2) { var t = snRay(s, k), q = k * Math.PI / 180; pos.push(SN_NOSE, 0, z, SN_NOSE + t * Math.cos(q), t * Math.sin(q), z); }
+      h.lines.geometry.dispose(); var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); h.lines.geometry = g;
+      var lq = r.liDeg * Math.PI / 180;
+      h.best.scale.set(r.li, 1, 1); h.best.rotation.z = lq; h.best.position.set(SN_NOSE + Math.cos(lq) * r.li / 2, Math.sin(lq) * r.li / 2, z);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

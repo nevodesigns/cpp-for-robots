@@ -39,7 +39,7 @@ git add -A && git commit -m "..." && git push origin main
 
 Updated 28 November 2026.
 
-- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3: 3.1 to 3.4 written. Next: 3.5 Interfaces and virtual functions. Then Parts 4 to 6 as `PLAN.md` lists, then the robotics parts.
-- Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). Part 4 must come back to how long things live (2.5's dangling reference) and explain `this` as a pointer (3.3). Part 5 must show catching the errors that `at`, `std::stod` and a constructor's `throw` raise (2.1, 2.2, 3.2). Add any new one here.
-- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4), `ramp` (3.1), `heading` (3.2), `frames` (3.3) and `diffdrive` (3.4).
+- Part 1 (lessons 1.1 to 1.10) is complete and live. Part 2 (2.1 to 2.7) is complete and live. Part 3 (3.1 to 3.5) is complete and live. Next: Part 4, Memory and resources, starting with 4.1. Then Parts 5 and 6 as `PLAN.md` lists, then the robotics parts.
+- Promises made in lessons, which later lessons must keep: 6.1 must teach a debugger (1.10). Part 4 must come back to how long things live (2.5's dangling reference) explain `this` as a pointer (3.3), show the case a virtual destructor saves and store different sensors in one container with `std::unique_ptr` (3.5), and let a robot own its sensor (3.5). 6.2 and 6.3 build on 3.5's fake sensor. Part 5 must show catching the errors that `at`, `std::stod` and a constructor's `throw` raise (2.1, 2.2, 3.2). Add any new one here.
+- The demos so far are `drive` (1.3), `encoder` (1.4), `dock` (1.5), `obstacle` (1.7), `steps` (1.8), `waypoints` (1.9), `lidar` (2.1), `commands` (2.2), `pose` (2.3), `states` (2.4), `ramp` (3.1), `heading` (3.2), `frames` (3.3), `diffdrive` (3.4) and `sensors` (3.5).
 - In progress: the rover modelled in text-to-cad (`cad/rover.py`), to replace the rover made from basic shapes in the demos.

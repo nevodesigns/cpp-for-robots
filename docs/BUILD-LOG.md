@@ -162,3 +162,13 @@ Its demo, `frames`, has sliders for the robot's heading and for a point the lida
 Lesson 3.4 teaches composition by building a `Robot` from two `Motor`s and a `Pose`: member objects started in the initialiser list (and the `Motor::Motor()` error when one is left out), the robot giving orders to its parts while each part keeps its own rules, differential-drive kinematics (wheel speeds from a speed and a turn rate, and back), getters returning `const &`, and one class, one job. 1 runnable example and 1 that must not compile, all checked (121 across the course). The spin-on-the-spot task's answer, 114.192 degrees, was taken from running it.
 
 Its demo, `diffdrive`, has a slider for each wheel's speed. The 2D view draws the path from above, scaled to fit, with arrows for each wheel's speed; the 3D view drives the robot along a ribbon of its path with the left and right wheels turning by their own distances, the camera following it. The readout gives `v`, `w` and whether the path is a line, a circle (with its radius) or a spin.
+
+## 28 November 2026: lesson 3.5, interfaces and virtual functions; Part 3 complete
+
+Lesson 3.5 teaches an interface (`DistanceSensor`) as a class of pure virtual functions, three implementations (an ultrasonic sensor timing an echo of sound, an infrared time-of-flight chip reporting millimetres, and the front sector of a lidar scan), one `check` function working with all of them through `const DistanceSensor&` (dynamic dispatch and polymorphism), what happens without `virtual`, `override` and its typo-catching error, abstract classes, the virtual destructor (Part 4 shows the case it saves), a fake sensor that tests the stop rule and finds the 0.5 m edge case, a robot holding a reference to any sensor, and "is a" against "has a". 4 runnable examples and 1 that must not compile, all checked (125 across the course).
+
+Its demo, `sensors`, puts a tilted wall in front of the robot. The three sensors measure it by their own physics, worked out by casting rays at the wall: the ultrasonic sensor's 30-degree cone reports the nearest part of the wall it hears, the infrared beam measures straight ahead, and the lidar reports the nearest of 61 rays. The readout shows each class's `distance_m()`.
+
+Caught on the way: the first 3D ultrasonic cone was placed with its tip at the far end instead of at the robot's nose.
+
+Part 3 (5 lessons) is complete. Next is Part 4, Memory and resources.
