@@ -3244,5 +3244,93 @@
     }
   };
 
+  // ---- lesson 9.5: pure pursuit, a car chasing a point on the path a lookahead ahead ----
+  var PP_CORNERS = [[0, 0], [3, 0], [3, 2]], PP_PATH = (function () {
+    var out = [];
+    for (var i = 0; i + 1 < PP_CORNERS.length; i++) {
+      var a = PP_CORNERS[i], b = PP_CORNERS[i + 1], n = Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.01);
+      for (var k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    out.push(PP_CORNERS[PP_CORNERS.length - 1]); return out;
+  })();
+  var ppCache = {};
+  function ppRun(s) {   // lesson 9.5's follower, exactly
+    var key = s.ld; if (ppCache[key]) return ppCache[key];
+    var P = PP_PATH, x = 0, y = -0.4, h = 0, near = 0, dist = 0, out = [], worst = 0, swung = 0, maxS = 35 * Math.PI / 180;
+    function d(j) { return Math.hypot(P[j][0] - x, P[j][1] - y); }
+    for (var t = 0; t < 3000; t++) {
+      for (var j = near; j < P.length && j < near + 200; j++) if (d(j) < d(near)) near = j;
+      var g = near; while (g + 1 < P.length && d(g) < s.ld) g++;
+      var dx = P[g][0] - x, dy = P[g][1] - y, left = -Math.sin(h) * dx + Math.cos(h) * dy;
+      var curv = 2 * left / (dx * dx + dy * dy), steer = Math.max(-maxS, Math.min(maxS, Math.atan(CAR_L * curv)));
+      var done = Math.hypot(P[P.length - 1][0] - x, P[P.length - 1][1] - y) < 0.05;
+      if (t % 2 === 0 || done) out.push({ x: x, y: y, h: h, steer: done ? 0 : steer, gx: P[g][0], gy: P[g][1], curv: curv, dist: dist, near: near });
+      if (done) break;
+      x += 0.5 * Math.cos(h) * 0.01; y += 0.5 * Math.sin(h) * 0.01; h += 0.5 * Math.tan(steer) / CAR_L * 0.01; dist += 0.005;
+      if (x < 1.5) swung = Math.max(swung, y); else worst = Math.max(worst, d(near));
+    }
+    out.swung = swung; out.worst = worst; ppCache[key] = out;
+    return out;
+  }
+  S.pursuit = {
+    title: "Chase a point a little way ahead",
+    animate: true,
+    aspect: 0.66,
+    duration: function () { return 9000; },
+    camera3d: { position: [-0.6, -2.4, 2.6], target: [1.7, 0.6, 0] },
+    zoom: [0.8, 14],
+    controls: [{ key: "ld", label: "lookahead distance", min: 0.15, max: 1.5, step: 0.05, value: 0.5, unit: "m", digits: 2 }],
+    readout: function (s) {
+      var run = ppRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "steering " + (r.steer * 180 / Math.PI).toFixed(1) + "&deg; &nbsp; off the path " + (100 * Math.hypot(PP_PATH[r.near][0] - r.x, PP_PATH[r.near][1] - r.y)).toFixed(1) +
+        " cm &nbsp; swung past the first line <b>" + (100 * run.swung).toFixed(1) + " cm</b> &nbsp; worst near the corner <b>" + (100 * run.worst).toFixed(1) + " cm</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = ppRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k];
+      var u = Math.min((w - 40) / 4.4, (h - 50) / 3.4), ox = w / 2 - 1.75 * u, oy = h / 2 + 1.0 * u + 10;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var gx = 0; gx <= 3; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), Y(-0.6)); ctx.lineTo(X(gx), Y(2.3)); ctx.stroke(); ctx.fillText(gx + " m", X(gx), Y(-0.6) + 13); }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath();
+      PP_CORNERS.forEach(function (c, i) { if (i) ctx.lineTo(X(c[0]), Y(c[1])); else ctx.moveTo(X(c[0]), Y(c[1])); }); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { if (i) ctx.lineTo(X(run[i].x), Y(run[i].y)); else ctx.moveTo(X(run[i].x), Y(run[i].y)); } ctx.stroke();
+      // the lookahead circle, the goal on the path, and the arc pure pursuit steers along
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(X(r.x), Y(r.y), s.ld * u, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(r.x), Y(r.y));
+      var ax = r.x, ay = r.y, ah = r.h, len = Math.hypot(r.gx - r.x, r.gy - r.y) * 1.1;
+      for (var q = 0; q < 40; q++) { ax += Math.cos(ah) * len / 40; ay += Math.sin(ah) * len / 40; ah += r.curv * len / 40; ctx.lineTo(X(ax), Y(ay)); } ctx.stroke();
+      ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(r.gx), Y(r.gy), 5, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(X(r.x), Y(r.y)); ctx.rotate(-r.h);
+      ctx.fillStyle = th.ink; ctx.fillRect(-0.08 * u, -0.13 * u, 0.52 * u, 0.26 * u);
+      ctx.save(); ctx.translate(CAR_L * u, 0); ctx.rotate(-r.steer); ctx.fillStyle = th.accent; ctx.fillRect(-0.06 * u, -0.025 * u, 0.12 * u, 0.05 * u); ctx.restore();
+      ctx.restore();
+      ctx.fillStyle = th.dim; ctx.textAlign = "left";
+      ctx.fillText("dashed: the path and the lookahead circle; orange: the goal point and the arc to it", 10, 16);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(20, 40, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6); grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      var tape = new T.MeshStandardMaterial({ color: th.dark ? 0xe8e4da : 0x2a2f36, roughness: 0.7 });
+      for (var i = 0; i + 1 < PP_CORNERS.length; i++) { var b = floorBar(T, tape, 0.04); b.setEnds(PP_CORNERS[i][0], PP_CORNERS[i][1], PP_CORNERS[i + 1][0], PP_CORNERS[i + 1][1], 0.002); scene.add(b); }
+      var trail = []; for (var j = 0; j < 90; j++) { var t = floorBar(T, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 0.025); scene.add(t); trail.push(t); }
+      var ring = new T.Mesh(new T.RingGeometry(0.985, 1.0, 128), decal(new T.MeshBasicMaterial({ color: th.dark ? 0x9aa3ad : 0x6f6a61 }), 3)); scene.add(ring);
+      var goal = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.22, 16), new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 })); goal.rotation.x = Math.PI / 2; goal.castShadow = true; scene.add(goal);
+      var car = makeCar(T, th.accent); scene.add(car.group);
+      return { car: car, trail: trail, ring: ring, goal: goal };
+    },
+    update3d: function (h, s) {
+      var run = ppRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k], a = ackermann(r.steer), n = h.trail.length, per = (run.length - 1) / n;
+      h.car.group.position.set(r.x, r.y, 0); h.car.group.rotation.z = r.h;
+      h.car.pivots[0].rotation.z = a[0]; h.car.pivots[1].rotation.z = a[1];
+      h.car.wheels.forEach(function (w) { w.rotation.y = r.dist / CAR_R; });
+      h.ring.scale.set(s.ld, s.ld, 1); h.ring.position.set(r.x, r.y, 0.003);
+      h.goal.position.set(r.gx, r.gy, 0.11);
+      for (var i = 0; i < n; i++) { var a0 = Math.round(i * per), b0 = Math.min(k, Math.round((i + 1) * per));
+        if (a0 < k) h.trail[i].setEnds(run[a0].x, run[a0].y, run[b0].x, run[b0].y, 0.004); else h.trail[i].visible = false; }
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
