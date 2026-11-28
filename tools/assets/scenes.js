@@ -2008,5 +2008,91 @@
     }
   };
 
+  // ---- lesson 6.6: a speed frame on the wire; a flipped bit, caught by the checksum or not ----
+  // Sent: both wheels 500 mm/s. The flipped bit turns the left speed's high byte 0x01 into 0x41: 16884 mm/s.
+  var WR_SENT = [0xAA, 0x01, 0x04, 0xF4, 0x01, 0xF4, 0x01, 0x05], WR_MAXV = 1.0, WR_TRACK = 0.43;
+  function wrFrame(s) {
+    var f = WR_SENT.slice(); if (s.corrupt) f[4] ^= 0x40;
+    var sum = 0; for (var i = 1; i < 7; i++) sum ^= f[i];
+    var ok = sum === f[7], left = (f[3] | (f[4] << 8)), right = (f[5] | (f[6] << 8));
+    if (left > 32767) left -= 65536; if (right > 32767) right -= 65536;
+    var used = ok || !s.check;
+    return { f: f, sum: sum, ok: ok, used: used, left: left, right: right,
+             vl: used ? Math.max(-WR_MAXV, Math.min(WR_MAXV, left / 1000)) : 0, vr: used ? Math.max(-WR_MAXV, Math.min(WR_MAXV, right / 1000)) : 0 };
+  }
+  function wrPath(fr) {   // 4 s of driving with those wheel speeds, as in lesson 3.4
+    var x = 0, y = 0, h = 0, dl = 0, dr = 0, out = [{ x: 0, y: 0, h: 0, dl: 0, dr: 0 }], v = (fr.vl + fr.vr) / 2, w = (fr.vr - fr.vl) / WR_TRACK;
+    for (var k = 0; k < 200; k++) { x += v * Math.cos(h) * 0.02; y += v * Math.sin(h) * 0.02; h += w * 0.02; dl += fr.vl * 0.02; dr += fr.vr * 0.02; out.push({ x: x, y: y, h: h, dl: dl, dr: dr }); }
+    return out;
+  }
+  function hex2(b) { return (b < 16 ? "0" : "") + b.toString(16).toUpperCase(); }
+  S.wire = {
+    title: "A frame on the wire",
+    animate: true,
+    aspect: 0.62,
+    duration: function () { return 4000; },
+    camera3d: { position: [0.6, -3.6, 3.2], target: [0.6, -0.5, 0] },
+    controls: [
+      { key: "corrupt", label: "flip a bit on the way (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "check", label: "check the checksum (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var fr = wrFrame(s);
+      return "received " + fr.f.map(hex2).join(" ") + " &nbsp; XOR of bytes 1 to 6 = " + hex2(fr.sum) + ", checksum byte = " + hex2(fr.f[7]) +
+        "<br>" + (fr.used ? (fr.ok ? "checksum matches: " : "<span class=\"over\">not checked:</span> ") + "board drives left " + fr.left + " mm/s, right " + fr.right + " mm/s" +
+        (Math.abs(fr.left) > 1000 ? " (the motor's limit cuts the left to 1000)" : "") : "<b>checksum wrong: frame rejected</b>, the motors keep their last command, stopped");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var fr = wrFrame(s), bw = Math.min(64, (w - 40) / 8), x0 = 20, y0 = 14, names = ["start", "type", "length", "left", "", "right", "", "check"];
+      ctx.font = "600 15px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var i = 0; i < 8; i++) {
+        var flipped = s.corrupt && i === 4, bx = x0 + i * bw;
+        ctx.fillStyle = flipped ? "#c2412d" : th.card; ctx.fillRect(bx, y0, bw - 6, 34);
+        ctx.strokeStyle = i === 7 ? (fr.ok ? th.accent : "#c2412d") : th.line; ctx.lineWidth = 2; ctx.strokeRect(bx, y0, bw - 6, 34);
+        ctx.fillStyle = flipped ? "#ffffff" : th.ink; ctx.fillText(hex2(fr.f[i]), bx + (bw - 6) / 2, y0 + 23);
+        ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText(names[i], bx + (bw - 6) / 2 + (i === 3 || i === 5 ? (bw) / 2 : 0), y0 + 50);
+        ctx.font = "600 15px ui-monospace, Menlo, monospace";
+      }
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.fillStyle = fr.ok ? th.accent : "#c2412d";
+      ctx.fillText(fr.ok ? "checksum matches" : (s.check ? "checksum wrong: rejected" : "checksum wrong, but not checked"), x0, y0 + 72);
+      // the path the board then drives, from above
+      var path = wrPath(fr), k = Math.round(s.t * (path.length - 1)), top = y0 + 86, ph = h - top - 8, u = Math.min((w - 40) / 3.4, ph / 2.4), ox = 30 + 0.6 * u, oy = top + ph * 0.6;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+      for (var gx = -1; gx <= 3; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), top); ctx.lineTo(X(gx), top + ph); ctx.stroke(); }
+      for (var gy = -1; gy <= 2; gy++) { ctx.beginPath(); ctx.moveTo(X(-0.6), Y(gy)); ctx.lineTo(X(2.8), Y(gy)); ctx.stroke(); }
+      ctx.strokeStyle = fr.used && !fr.ok ? "#c2412d" : th.accent; ctx.lineWidth = 3; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { if (j === 0) ctx.moveTo(X(path[j].x), Y(path[j].y)); else ctx.lineTo(X(path[j].x), Y(path[j].y)); }
+      ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.rect(0, top, w, ph); ctx.clip();
+      drawRoverTop(ctx, X(path[k].x), Y(path[k].y), path[k].h, 0.28 * u, th); ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(20, 20, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6);
+      grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      var mat = decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6, side: T.DoubleSide }), 2);
+      var bad = decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6, side: T.DoubleSide }), 2);
+      var ribbon = new T.Mesh(new T.BufferGeometry(), mat); scene.add(ribbon);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { rover: rover, ribbon: ribbon, mat: mat, bad: bad, key: null };
+    },
+    update3d: function (h, s, T) {
+      var fr = wrFrame(s), path = wrPath(fr), k = Math.round(s.t * (path.length - 1)), key = s.corrupt + "," + s.check + "," + k;
+      if (key !== h.key) {
+        var pos = [];
+        for (var i = 1; i <= k; i++) {
+          var a = path[i - 1], b = path[i], nx = -Math.sin(b.h) * 0.03, ny = Math.cos(b.h) * 0.03, mx = -Math.sin(a.h) * 0.03, my = Math.cos(a.h) * 0.03;
+          pos.push(a.x + mx, a.y + my, 0.003, a.x - mx, a.y - my, 0.003, b.x + nx, b.y + ny, 0.003, a.x - mx, a.y - my, 0.003, b.x - nx, b.y - ny, 0.003, b.x + nx, b.y + ny, 0.003);
+        }
+        h.ribbon.geometry.dispose(); var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        h.ribbon.geometry = g; h.ribbon.material = fr.used && !fr.ok ? h.bad : h.mat; h.key = key;
+      }
+      h.rover.group.position.set(path[k].x, path[k].y, 0); h.rover.group.rotation.z = path[k].h;
+      h.rover.wheels.forEach(function (w, i) { w.rotation.y = (i < 2 ? path[k].dl : path[k].dr) / h.rover.radius; });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

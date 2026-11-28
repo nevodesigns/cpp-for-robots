@@ -293,3 +293,9 @@ Lesson 6.5 keeps lesson 4.3's promise of `std::lock_guard` as RAII and lesson 6.
 ## 28 November 2026: stopped for the day
 
 The owner's usage limit ran out. Done today: Parts 1 to 5 complete, Part 6 lessons 6.1 to 6.5. Next: 6.6 Talking to hardware, 6.7 Project: a robot controller, then planning the robotics parts. At the owner's request the handoff notes are no longer in the repository; they are kept on the owner's computer only.
+
+## 29 November 2026: lesson 6.6, talking to hardware
+
+Work resumed on the owner's "continue". Lesson 6.6 keeps three promises: fixed-size types (4.1), raw bytes as binary logs use (5.6), and a `MotorDriver` over serial bytes, the real side of lesson 6.3's interface. It teaches `<cstdint>` types and why speeds go in whole millimetres per second, splitting a number into bytes with `&` and `>>` and joining it with `|` and `<<`, printing bytes in hexadecimal, little-endian order and two's complement, why a struct's bytes are never sent as they are, a frame (start byte, type, length, data, XOR checksum) with its bytes worked out by hand and by the program, a `FrameReader` state machine that skips noise and rejects a frame with one flipped bit (which would have asked for 16,884 mm/s), a `SerialMotorDriver` over a `Port` interface, and a `LinuxSerialPort` as RAII over the operating system's serial functions. 3 runnable examples, all checked (190 across the course). The driver and the Linux port, which cannot run in the page, were compiled separately with `-Wall -Wextra` to be sure they are correct.
+
+Its demo, `wire`, sends a frame for 500 mm/s on both wheels. A slider makes the cable flip one bit and another switches the checksum check. With the check, the damaged frame is rejected and the robot stays still; without it, the left wheel is driven at its limit and the robot circles hard to the right, its path drawn in red. The 2D view shows the received bytes, the flipped one highlighted, and the verdict.
