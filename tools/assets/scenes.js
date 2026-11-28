@@ -52,11 +52,13 @@
   }
 
   // A floor that catches shadows, and a straight track with a mark every metre, painted as a texture.
-  function makeTrack(T, th, metres) {
+  function makeTrack(T, th, metres, stripOnly) {   // stripOnly: a second track beside another, sharing its floor
     var root = new T.Group();
-    var floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
-    floor.receiveShadow = true; floor.position.set(metres / 2, 0, -0.006);   // well below the track: see decal()
-    root.add(floor);
+    if (!stripOnly) {
+      var floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(metres / 2, 0, -0.006);   // well below the track: see decal()
+      root.add(floor);
+    }
     var px = 220, c = document.createElement("canvas"); c.width = Math.round((metres + 1) * px); c.height = Math.round(1.3 * px);
     var x = c.getContext("2d");
     x.fillStyle = th.dark ? "#2e333a" : "#f7f5ef"; x.fillRect(0, 0, c.width, c.height);
@@ -1503,6 +1505,94 @@
       h.beam.scale.y = last.d; h.beam.position.set(last.x, 0.18 + last.d / 2, 0.2);
       // the average, drawn on the floor at that distance, along the stretch the window covers
       h.avg.setEnds(WN_READ[st.lo].x, 0.18 + st.avg, last.x, 0.18 + st.avg, 0.003);
+    }
+  };
+
+  // ---- lesson 5.2: two robots, one noisy sensor: trust each reading, or take the median ----
+  // Both drive at 0.5 m/s towards a wall; readings every 0.1 s; false echoes of 0.12 m at readings 10, 30 and 31.
+  var MD_N = 61, MD_D0 = 3.0, MD_STEP = 0.05, MD_WALL = 4.0, MD_LANE = 0.9, MD_SPIKES = { 10: 1, 30: 1, 31: 1 };
+  var MD_READ = (function () {
+    var out = [];
+    for (var k = 0; k < MD_N; k++) out.push(MD_SPIKES[k] ? 0.12 : Math.max(0, MD_D0 - MD_STEP * k + 0.015 * Math.sin(k * 1.7)));
+    return out;
+  })();
+  function mdMedian(k, w) {
+    var a = MD_READ.slice(Math.max(0, k - w + 1), k + 1).sort(function (x, y) { return x - y; });
+    return a[Math.floor(a.length / 2)];
+  }
+  function mdStops(w) {   // the reading at which each robot stops: first below 0.5 m
+    var raw = -1, med = -1;
+    for (var k = 0; k < MD_N; k++) {
+      if (raw < 0 && MD_READ[k] < 0.5) raw = k;
+      if (med < 0 && mdMedian(k, w) < 0.5) med = k;
+    }
+    return { raw: raw, med: med };
+  }
+  function mdDist(stop, k) { return MD_D0 - MD_STEP * (stop >= 0 ? Math.min(k, stop) : k); }   // true distance to the wall
+  function mdSign(T, text, th) {
+    var c = document.createElement("canvas"); c.width = 512; c.height = 96;
+    var x = c.getContext("2d"); x.fillStyle = th.dark ? "#2b3036" : "#ffffff"; x.fillRect(4, 4, 504, 88);
+    x.strokeStyle = th.accent; x.lineWidth = 5; x.strokeRect(4, 4, 504, 88);
+    x.fillStyle = th.dark ? "#e8eaed" : "#17191c"; x.font = "600 46px system-ui, sans-serif"; x.textAlign = "center"; x.fillText(text, 256, 64);
+    var tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false })); sp.scale.set(0.9, 0.17, 1);
+    sp.userData.canvas = c; sp.userData.tex = tex; return sp;
+  }
+  S.median = {
+    title: "Trust each reading, or take the median?",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 6000; },
+    camera3d: { position: [0.4, -3.6, 2.6], target: [2.2, 0, 0.1] },
+    controls: [{ key: "size", label: "median window", min: 1, max: 9, step: 2, value: 5 }],
+    readout: function (s) {
+      var st = mdStops(s.size);
+      function f(k) { return k < 0 ? "never" : "at reading " + k + ", " + mdDist(k, k).toFixed(2) + " m from the wall" + (mdDist(k, k) > 0.7 ? " <span class=\"over\">(nothing was there)</span>" : ""); }
+      return "latest reading below 0.5 m: stops " + f(st.raw) + "<br>median of " + s.size + " below 0.5 m: stops <b>" + f(st.med) + "</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var st = mdStops(s.size), k = Math.min(MD_N - 1, Math.floor(s.t * (MD_N - 1) + 1e-9)), gx = 48, gy = 14, gw = w - gx - 16, gh = h - 46;
+      function X(i) { return gx + i / (MD_N - 1) * gw; } function Y(d) { return gy + gh - d / 3.2 * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0, 1, 2, 3].forEach(function (d) { ctx.fillText(d + " m", gx - 6, Y(d) + 4); });
+      ctx.textAlign = "center"; ctx.fillText("reading number (one every 0.1 s)", gx + gw / 2, h - 8);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, Y(0.5)); ctx.lineTo(gx + gw, Y(0.5)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText("stop below 0.5 m", gx + 6, Y(0.5) - 5);
+      for (var i = 0; i <= k; i++) { ctx.fillStyle = MD_SPIKES[i] ? "#c2412d" : th.dim; ctx.beginPath(); ctx.arc(X(i), Y(MD_READ[i]), MD_SPIKES[i] ? 4 : 2.5, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { var m = mdMedian(j, s.size); if (j === 0) ctx.moveTo(X(j), Y(m)); else ctx.lineTo(X(j), Y(m)); }
+      ctx.stroke();
+      [[st.raw, "#c2412d", "latest reading stops"], [st.med, th.accent, "median stops"]].forEach(function (e, n) {
+        if (e[0] >= 0 && e[0] <= k) { ctx.strokeStyle = e[1]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(e[0]), gy); ctx.lineTo(X(e[0]), gy + gh); ctx.stroke();
+          ctx.fillStyle = e[1]; ctx.textAlign = "left"; ctx.fillText(e[2], X(e[0]) + 4, gy + 14 + n * 14); }
+      });
+      ctx.textAlign = "center"; ctx.fillStyle = th.accent; ctx.fillText("line: median of " + s.size, gx + gw * 0.55, gy + 14);
+      ctx.fillStyle = "#c2412d"; ctx.fillText("red: false echoes", gx + gw * 0.55, gy + 28);
+    },
+    setup3d: function (T, scene, th) {
+      var a = makeTrack(T, th, 4); a.position.y = MD_LANE; scene.add(a);
+      var b = makeTrack(T, th, 4, true); b.position.y = -MD_LANE; scene.add(b);
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 3.6, 0.8), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(MD_WALL + 0.1, 0, 0.4); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var ra = makeRover(T, th.accent), rb = makeRover(T, th.accent);
+      ra.group.position.y = MD_LANE; rb.group.position.y = -MD_LANE; scene.add(ra.group); scene.add(rb.group);
+      var sa = mdSign(T, "latest reading", th), sb = mdSign(T, "median", th); scene.add(sa); scene.add(sb);
+      return { ra: ra, rb: rb, sa: sa, sb: sb, th: th, shown: null };
+    },
+    update3d: function (h, s) {
+      var st = mdStops(s.size), k = Math.min(MD_N - 1, Math.floor(s.t * (MD_N - 1) + 1e-9));
+      var xa = MD_WALL - OB_NOSE - mdDist(st.raw, k), xb = MD_WALL - OB_NOSE - mdDist(st.med, k);
+      h.ra.group.position.x = xa; h.rb.group.position.x = xb;
+      h.ra.wheels.forEach(function (w) { w.rotation.y = xa / h.ra.radius; }); h.rb.wheels.forEach(function (w) { w.rotation.y = xb / h.rb.radius; });
+      h.sa.position.set(xa, MD_LANE, 0.75); h.sb.position.set(xb, -MD_LANE, 0.75);
+      var label = "median of " + s.size;
+      if (label !== h.shown) {   // rewrite the median robot's sign when the window changes
+        var x = h.sb.userData.canvas.getContext("2d"); x.clearRect(0, 0, 512, 96);
+        x.fillStyle = h.th.dark ? "#2b3036" : "#ffffff"; x.fillRect(4, 4, 504, 88); x.strokeStyle = h.th.accent; x.lineWidth = 5; x.strokeRect(4, 4, 504, 88);
+        x.fillStyle = h.th.dark ? "#e8eaed" : "#17191c"; x.font = "600 46px system-ui, sans-serif"; x.textAlign = "center"; x.fillText(label, 256, 64);
+        h.sb.userData.tex.needsUpdate = true; h.shown = label;
+      }
     }
   };
 
