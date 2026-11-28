@@ -381,3 +381,11 @@ Caught by the checker: the recorded output differed in the last digits from the 
 Lesson 8.3 teaches links, revolute joints and joint variables, the elbow's angle measured relative to link 1, forward kinematics for a flat two-link arm (links of 0.30 and 0.25 m, checked at five poses against pictures), the same calculation as a chain of lesson 7.3's transforms (one per joint and link, the form that grows to any arm), the workspace as a ring between `|L1 - L2|` and `L1 + L2`, and how joint limits cut it down. 1 runnable example, all checked (207 across the course).
 
 New in the demos: `makeTable` (a table with legs and a wooden top) and `makeArm` (a SCARA-style arm: base column, shoulder and elbow motors, two links, a gripper rod with two fingers, each joint a `T.Group` turned by its angle), and `armFK`. Its demo, `arm`, has sliders for both joints; the 3D arm sits on its table with the reachable ring painted on it and a mark under the gripper, and the 2D view draws the arm from above with both angles marked.
+
+## 29 November 2026: lesson 8.4, a two-link arm: inverse kinematics
+
+Lesson 8.4 keeps lesson 8.3's promise to find both elbow solutions. It teaches the elbow angle by the law of cosines, the shoulder angle with two `atan2`s, both solutions returned as `std::optional<std::array<Angles, 2>>` (nothing when out of reach), the round trip through forward kinematics as the test, choosing a solution by joint limits, obstacles or nearness to the current pose, and singularities at the edge. 1 runnable example, all checked (208 across the course).
+
+Its demo, `ik`, puts a cup on the table with sliders and a switch for the elbow's side; the arm reaches for it (Play swings it from straight out), with the other solution faint in 2D, and a cup out of reach turns red while the arm points at it, fully stretched. New shared pieces: `armIK` and `makeCup`.
+
+Caught by the checker, a real bug worth teaching: the fully stretched target (0.55, 0) came back "out of reach", because the cosine computes as 1.0000000000000004. The code now allows a tiny tolerance and clamps before `acos`, and the lesson explains it. The cup's angles in the text (first written as 7.1, 82.8 and 63.4 degrees) were replaced by the real ones, 1.0, 77.5 and 70.1, and a task's answers for a target behind the shoulder were recomputed (103.0 and 189.6 degrees).

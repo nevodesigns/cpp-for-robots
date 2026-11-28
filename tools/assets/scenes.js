@@ -2767,5 +2767,72 @@
     }
   };
 
+  // ---- lesson 8.4: inverse kinematics: the arm reaches for a cup ----
+  function armIK(x, y) {   // both solutions, or null if out of reach
+    var c = (x * x + y * y - ARM_L1 * ARM_L1 - ARM_L2 * ARM_L2) / (2 * ARM_L1 * ARM_L2);
+    if (c < -1 - 1e-9 || c > 1 + 1e-9) return null;
+    c = Math.max(-1, Math.min(1, c));
+    return [1, -1].map(function (sg) { var t2 = sg * Math.acos(c); return [Math.atan2(y, x) - Math.atan2(ARM_L2 * Math.sin(t2), ARM_L1 + ARM_L2 * Math.cos(t2)), t2]; });
+  }
+  function ikPose(s) {
+    var sol = armIK(s.tx, s.ty), goal = sol ? sol[s.which] : [Math.atan2(s.ty, s.tx), 0], e = s.t * s.t * (3 - 2 * s.t);   // ease in and out
+    return { sol: sol, t1: goal[0] * e, t2: goal[1] * e, goal: goal };
+  }
+  function makeCup(T, colour) {
+    var g = new T.Group(), m = new T.MeshStandardMaterial({ color: new T.Color(colour), roughness: 0.4 });
+    var body = new T.Mesh(new T.CylinderGeometry(0.03, 0.026, 0.08, 32, 1, true), m); body.rotation.x = Math.PI / 2; body.position.z = 0.04; g.add(body);
+    var bottom = new T.Mesh(new T.CircleGeometry(0.026, 32), m); bottom.position.z = 0.001; g.add(bottom);
+    var handle = new T.Mesh(new T.TorusGeometry(0.018, 0.005, 10, 24, Math.PI), m); handle.position.set(0.03, 0, 0.04); handle.rotation.set(Math.PI / 2, 0, -Math.PI / 2); g.add(handle);
+    g.traverse(function (o) { o.castShadow = true; }); g.userData.mat = m; return g;
+  }
+  S.ik = {
+    title: "Reaching for the cup",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 1600; },
+    camera3d: { position: [0.9, -0.9, 0.85], target: [0.15, 0.05, 0.05] },
+    zoom: [0.3, 6],
+    controls: [
+      { key: "tx", label: "cup x", min: -0.6, max: 0.6, step: 0.01, value: 0.35, unit: "m", digits: 2 },
+      { key: "ty", label: "cup y", min: -0.6, max: 0.6, step: 0.01, value: 0.25, unit: "m", digits: 2 },
+      { key: "which", label: "solution (0 elbow left, 1 right)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var p = ikPose(s);
+      if (!p.sol) return "<span class=\"over\">out of reach</span>: " + fmt(Math.hypot(s.tx, s.ty)) + " m from the shoulder; the arm reaches from 0.05 to 0.55 m";
+      function d(a) { return (a * 180 / Math.PI).toFixed(1); }
+      return "elbow left: shoulder " + d(p.sol[0][0]) + "&deg;, elbow " + d(p.sol[0][1]) + "&deg; &nbsp; | &nbsp; elbow right: shoulder " + d(p.sol[1][0]) + "&deg;, elbow " + d(p.sol[1][1]) + "&deg; &nbsp; (using " + (s.which ? "right" : "left") + ")";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var p = ikPose(s), u = Math.min(w, h) / 1.3, ox = w / 2, oy = h / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.08; ctx.beginPath(); ctx.arc(ox, oy, (ARM_L1 + ARM_L2) * u, 0, Math.PI * 2);
+      ctx.moveTo(ox + Math.abs(ARM_L1 - ARM_L2) * u, oy); ctx.arc(ox, oy, Math.abs(ARM_L1 - ARM_L2) * u, 0, Math.PI * 2, true); ctx.fill(); ctx.globalAlpha = 1;
+      function drawArm(t1, t2, alpha) {
+        var f = armFK(t1, t2); ctx.globalAlpha = alpha; ctx.lineCap = "round";
+        ctx.strokeStyle = th.ink; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(X(f.ex), Y(f.ey)); ctx.stroke();
+        ctx.strokeStyle = th.dim; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(f.ex), Y(f.ey)); ctx.lineTo(X(f.gx), Y(f.gy)); ctx.stroke();
+        ctx.lineCap = "butt"; ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(X(f.ex), Y(f.ey), 6, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      if (p.sol) drawArm(p.sol[1 - s.which][0], p.sol[1 - s.which][1], 0.18);   // the other solution, faint
+      drawArm(p.t1, p.t2, 1);
+      ctx.fillStyle = p.sol ? "#d9622b" : "#c2412d"; ctx.beginPath(); ctx.arc(X(s.tx), Y(s.ty), 9, 0, 7); ctx.fill();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillText("faint: the other solution", 10, 16);
+    },
+    setup3d: function (T, scene, th) {
+      makeTable(T, scene, th);
+      var ring = new T.Mesh(new T.RingGeometry(Math.abs(ARM_L1 - ARM_L2), ARM_L1 + ARM_L2, 96), decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.14, roughness: 0.9 }), 2));
+      ring.position.z = 0.002; scene.add(ring);
+      var arm = makeArm(T, th); scene.add(arm.group);
+      var cup = makeCup(T, "#e8e4da"); scene.add(cup);
+      return { arm: arm, cup: cup };
+    },
+    update3d: function (h, s) {
+      var p = ikPose(s);
+      h.arm.shoulder.rotation.z = p.t1; h.arm.elbow.rotation.z = p.t2;
+      h.cup.position.set(s.tx, s.ty, 0); h.cup.userData.mat.color.set(p.sol ? "#e8e4da" : "#c2412d");
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
