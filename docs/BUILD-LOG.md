@@ -209,3 +209,9 @@ Lesson 4.5 keeps lesson 4.4's promise to explain `std::move`. Through a 921,600-
 The counts in the first example were checked at -O0 and -O1, since copy elision of a named local is allowed but not required: GCC elides it at both.
 
 Part 4 (5 lessons) is complete. Next is Part 5, The standard library.
+
+## 28 November 2026: lesson 5.1, containers
+
+Part 5 starts. Lesson 5.1 teaches a sliding window and moving average with `std::deque` (with typed-in readings, one of them bad), a ring buffer over `std::array` that never asks for memory while running, `std::map` for settings by name (with `find`, iterators, `end()`, structured bindings, and the trap that `[]` adds a missing key), `std::unordered_map`, `std::set` of visited grid squares with `std::pair` and `insert(...).second`, `std::queue` for commands in order, and a table for choosing a container. 5 runnable examples, all checked (149 across the course).
+
+Its demo, `window`, drives the robot past a wall with a bump, taking a side reading each tick, one of them bad. The 2D view charts every reading, shades the window, and draws the moving average; the 3D view shows only the readings still in the window as dots on the wall, with the current reading as a beam and the camera following the robot. A bigger window smooths more and notices the bump later.

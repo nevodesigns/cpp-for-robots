@@ -1430,5 +1430,81 @@
     }
   };
 
+  // ---- lesson 5.1: a sliding window of the latest side readings, and their moving average ----
+  // The robot drives along y = 0 past a wall at y = 1.0 that has a bump (closer) between x = 2.6 and 3.2.
+  // One reading is bad, as real sensors' sometimes are.
+  var WN_N = 45, WN_X0 = 0.5, WN_DX = 0.1, WN_BAD = 12;
+  function wnWall(x) { return x > 2.6 && x < 3.2 ? 0.7 : 1.0; }
+  var WN_READ = (function () {
+    var out = [];
+    for (var i = 0; i < WN_N; i++) { var x = WN_X0 + i * WN_DX; out.push({ x: x, d: i === WN_BAD ? 1.6 : wnWall(x) - 0.18 }); }
+    return out;   // distance from the sensor, which sits 0.18 m out from the robot's centre line
+  })();
+  function wnState(s) {
+    var n = Math.max(1, Math.min(WN_N, Math.round(s.t * WN_N))), lo = Math.max(0, n - s.size), tot = 0, avg = [];
+    for (var i = lo; i < n; i++) tot += WN_READ[i].d;
+    for (var k = 0; k < n; k++) { var a = Math.max(0, k + 1 - s.size), t2 = 0; for (var j = a; j <= k; j++) t2 += WN_READ[j].d; avg.push(t2 / (k + 1 - a)); }
+    return { n: n, lo: lo, avg: tot / (n - lo), avgs: avg };
+  }
+  S.window = {
+    title: "A sliding window of readings",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 6000; },
+    camera3d: { position: [1.2, -2.4, 2.0], target: [2.6, 0.6, 0.15] },
+    follow: function (h) { return [h.rover.group.position.x, 0.5, 0.15]; },
+    controls: [{ key: "size", label: "window size", min: 1, max: 20, step: 1, value: 5 }],
+    readout: function (s) {
+      var st = wnState(s), list = [];
+      for (var i = st.lo; i < st.n; i++) list.push(WN_READ[i].d.toFixed(2));
+      return "window (" + (st.n - st.lo) + " readings): [" + list.join(", ") + "] &nbsp; average <b>" + st.avg.toFixed(3) + " m</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var st = wnState(s), gx = 50, gy = 14, gw = w - gx - 16, gh = h - 50;
+      function X(i) { return gx + i / (WN_N - 1) * gw; } function Y(d) { return gy + gh - (d - 0.3) / 1.5 * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0.4, 0.8, 1.2, 1.6].forEach(function (d) { ctx.fillText(d + " m", gx - 6, Y(d) + 4); });
+      ctx.textAlign = "center"; ctx.fillText("reading number", gx + gw / 2, h - 8);
+      // the window, shaded
+      ctx.globalAlpha = 0.14; ctx.fillStyle = th.accent; ctx.fillRect(X(st.lo) - 4, gy, X(st.n - 1) - X(st.lo) + 8, gh); ctx.globalAlpha = 1;
+      for (var i = 0; i < st.n; i++) {
+        var inside = i >= st.lo;
+        ctx.fillStyle = i === WN_BAD ? "#c2412d" : inside ? th.ink : th.dim;
+        ctx.globalAlpha = inside ? 1 : 0.35; ctx.beginPath(); ctx.arc(X(i), Y(WN_READ[i].d), inside ? 4 : 3, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var k = 0; k < st.n; k++) { if (k === 0) ctx.moveTo(X(k), Y(st.avgs[k])); else ctx.lineTo(X(k), Y(st.avgs[k])); }
+      ctx.stroke();
+      ctx.textAlign = "left"; ctx.fillStyle = th.accent; ctx.fillText("moving average", gx + 8, gy + 14);
+      ctx.fillStyle = "#c2412d"; ctx.fillText("a bad reading", gx + 8, gy + 28);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(2.5, 0, -0.001); scene.add(floor);
+      var wm = new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 });
+      var wall = new T.Mesh(new T.BoxGeometry(6, 0.12, 0.6), wm); wall.position.set(2.8, 1.06, 0.3); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var bump = new T.Mesh(new T.BoxGeometry(0.6, 0.3, 0.6), wm); bump.position.set(2.9, 0.85, 0.3); bump.castShadow = bump.receiveShadow = true; scene.add(bump);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var pts = []; for (var i = 0; i < WN_N; i++) {
+        var m = new T.Mesh(new T.SphereGeometry(0.025, 16, 12), new T.MeshStandardMaterial({ color: new T.Color(i === WN_BAD ? "#c2412d" : th.accent), emissive: new T.Color(i === WN_BAD ? "#c2412d" : th.accent), emissiveIntensity: 0.4 }));
+        m.position.set(WN_READ[i].x, 0.18 + WN_READ[i].d, 0.2); scene.add(m); pts.push(m);
+      }
+      var beam = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6 }));
+      scene.add(beam);
+      var avg = floorBar(T, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 0.03); scene.add(avg);
+      return { rover: rover, pts: pts, beam: beam, avg: avg };
+    },
+    update3d: function (h, s) {
+      var st = wnState(s), last = WN_READ[st.n - 1];
+      h.rover.group.position.x = last.x;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = (last.x - WN_X0) / h.rover.radius; });
+      h.pts.forEach(function (m, i) { m.visible = i >= st.lo && i < st.n; });
+      h.beam.scale.y = last.d; h.beam.position.set(last.x, 0.18 + last.d / 2, 0.2);
+      // the average, drawn on the floor at that distance, along the stretch the window covers
+      h.avg.setEnds(WN_READ[st.lo].x, 0.18 + st.avg, last.x, 0.18 + st.avg, 0.003);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
