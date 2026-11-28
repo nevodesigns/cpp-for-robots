@@ -1596,5 +1596,61 @@
     }
   };
 
+  // ---- lesson 5.3: count_if over a lidar scan, with the rule written as a lambda ----
+  function flKeep(s, d) { return s.rule ? d > s.limit : d < s.limit; }
+  S.filter = {
+    title: "A scan, filtered by a lambda",
+    aspect: 0.62,
+    camera3d: { position: [1.0, -2.6, 4.4], target: [2.8, 2.3, 0] },
+    controls: [
+      { key: "limit", label: "limit", min: 0.3, max: 4, step: 0.1, value: 1.0, unit: "m", digits: 1 },
+      { key: "rule", label: "rule (0: d < limit, 1: d > limit)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var sc = lidarScan(), n = 0; sc.forEach(function (d) { if (flKeep(s, d)) n++; });
+      return "std::count_if(scan.begin(), scan.end(), [limit](double d) { return d " + (s.rule ? "&gt;" : "&lt;") + " limit; }) = <b>" + n + "</b> of 360, with limit = " + s.limit.toFixed(1);
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var sc = lidarScan(), R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y;
+      ctx.fillStyle = th.dim;
+      LD_BOXES.forEach(function (b) { ctx.fillRect(X(b[0] - b[2] / 2), Y(b[1] + b[3] / 2), b[2] * R.u, b[3] * R.u); });
+      ctx.beginPath(); ctx.arc(X(LD_PILLAR[0]), Y(LD_PILLAR[1]), LD_PILLAR[2] * R.u, 0, 7); ctx.fill();
+      for (var i = 0; i < 360; i++) {
+        var a = i * Math.PI / 180, keep = flKeep(s, sc[i]);
+        ctx.strokeStyle = keep ? th.accent : th.line; ctx.globalAlpha = keep ? 0.9 : 0.35; ctx.lineWidth = keep ? 1.5 : 1;
+        ctx.beginPath(); ctx.moveTo(X(LD_POS[0]), Y(LD_POS[1])); ctx.lineTo(X(LD_POS[0] + Math.cos(a) * sc[i]), Y(LD_POS[1] + Math.sin(a) * sc[i])); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // the limit, as a circle round the robot
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(LD_POS[0]), Y(LD_POS[1]), s.limit * R.u, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      drawRoverTop(ctx, X(LD_POS[0]), Y(LD_POS[1]), 0, Math.max(8, R.u * 0.2), th);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var crate = new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }), Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      LD_BOXES.forEach(function (b) { var m = new T.Mesh(new Rounded(b[2], b[3], 0.5, 3, 0.015), crate); m.position.set(b[0], b[1], 0.25); m.castShadow = m.receiveShadow = true; scene.add(m); });
+      var pil = new T.Mesh(new T.CylinderGeometry(LD_PILLAR[2], LD_PILLAR[2], 1.2, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0xdedbd2, roughness: 0.7 }));
+      pil.rotation.x = Math.PI / 2; pil.position.set(LD_PILLAR[0], LD_PILLAR[1], 0.6); pil.castShadow = pil.receiveShadow = true; scene.add(pil);
+      var kept = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: new T.Color(th.accent) }));
+      var rest = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: th.dark ? 0x59606a : 0xa9a397, transparent: true, opacity: 0.35 }));
+      scene.add(kept); scene.add(rest);
+      var ring = new T.Mesh(new T.RingGeometry(0.985, 1.0, 128), decal(new T.MeshBasicMaterial({ color: th.dark ? 0xe8eaed : 0x17191c }), 2));
+      ring.position.set(LD_POS[0], LD_POS[1], 0.004); scene.add(ring);
+      var rover = makeRover(T, th.accent); rover.group.position.set(LD_POS[0] - 0.08, LD_POS[1], 0); scene.add(rover.group);
+      return { kept: kept, rest: rest, ring: ring, key: null, T: T };
+    },
+    update3d: function (h, s, T) {
+      var key = s.limit + "," + s.rule;
+      if (key === h.key) return;
+      var sc = lidarScan(), a1 = [], a2 = [], z = 0.33;
+      for (var i = 0; i < 360; i++) {
+        var a = i * Math.PI / 180, seg = [LD_POS[0], LD_POS[1], z, LD_POS[0] + Math.cos(a) * sc[i], LD_POS[1] + Math.sin(a) * sc[i], z];
+        Array.prototype.push.apply(flKeep(s, sc[i]) ? a1 : a2, seg);
+      }
+      [[h.kept, a1], [h.rest, a2]].forEach(function (p) { p[0].geometry.dispose(); var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p[1], 3)); p[0].geometry = g; });
+      h.ring.scale.set(s.limit, s.limit, 1); h.key = key;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

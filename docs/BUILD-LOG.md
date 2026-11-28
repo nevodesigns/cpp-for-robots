@@ -223,3 +223,9 @@ Lesson 5.2 keeps lesson 5.1's promises of the median and iterators. It teaches i
 Its demo, `median`, races two robots towards the same wall with the same noisy sensor and false echoes of 0.12 m at readings 10, 30 and 31. One stops when the latest reading is below 0.5 m, and stops 2.5 m short for nothing; the other uses the median of the window and stops at the wall. A window of 3 is fooled by the pair of false echoes, showing that the window must be more than twice the longest run of bad readings.
 
 Caught by the checker: the median filter's first input placed one false echo so close before a pair that three of the five readings in the window were bad, and the median dropped to 0.12, while the text said it never would. The echoes were spaced out, the output recorded from a real run, and the text now tells the story, since it is the lesson's point. A task also said `accumulate` from `0` printed 3 for 0.5, 1.2 and 1.4; it prints 2, and the explanation was corrected step by step.
+
+## 28 November 2026: lesson 5.3, lambdas
+
+Lesson 5.3 keeps lesson 5.2's promise to give algorithms rules. It teaches lambdas and predicates with `std::count_if`, captures by value and by reference (and that a captured copy is `const`, checked with a real compile), `std::any_of`, `std::all_of`, `std::find_if`, `std::for_each`, sorting a vector of `Obstacle` structs by a comparison, `std::remove_if` dropping weak lidar echoes, `std::transform`, callbacks with `std::function` through an emergency stop that tells the motors, the log and the screen, and the stored lambda whose reference capture dangles. 5 runnable examples, all checked (157 across the course).
+
+Its demo, `filter`, runs `count_if` with a lambda over lesson 2.1's real lidar scan. Sliders set the limit and switch the rule between closer and further; the rays the lambda returns `true` for light up, and the limit is drawn as a circle round the robot.
