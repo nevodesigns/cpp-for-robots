@@ -156,3 +156,9 @@ Its demo, `heading`, takes an angle from -720 to 720 degrees. The 2D view draws 
 Lesson 3.3 keeps the promise of lessons 2.3 and 2.4 to teach `==` and `<<` for your own types. It teaches operators as functions with special names through a `Vec2`: `+`, `-` and `*` (and why both orders of `*` are separate functions), `operator<<` returning the stream so it chains, `+=` as a member returning `*this`, an exact `==` with a separate `near` for measured values, `<<` for an enum, the robot frame and the world frame with `rotate`, and when not to give a type an operator. 6 runnable examples, all checked (119 across the course).
 
 Its demo, `frames`, has sliders for the robot's heading and for a point the lidar sees, ahead and to the left. It draws the robot's own x and y axes, the point split into "ahead" and "left", and where `robot + rotate(seen, heading)` puts it on the map; in 3D an orange post marks the obstacle.
+
+## 28 November 2026: lesson 3.4, composition
+
+Lesson 3.4 teaches composition by building a `Robot` from two `Motor`s and a `Pose`: member objects started in the initialiser list (and the `Motor::Motor()` error when one is left out), the robot giving orders to its parts while each part keeps its own rules, differential-drive kinematics (wheel speeds from a speed and a turn rate, and back), getters returning `const &`, and one class, one job. 1 runnable example and 1 that must not compile, all checked (121 across the course). The spin-on-the-spot task's answer, 114.192 degrees, was taken from running it.
+
+Its demo, `diffdrive`, has a slider for each wheel's speed. The 2D view draws the path from above, scaled to fit, with arrows for each wheel's speed; the 3D view drives the robot along a ribbon of its path with the left and right wheels turning by their own distances, the camera following it. The readout gives `v`, `w` and whether the path is a line, a circle (with its radius) or a spin.

@@ -1115,5 +1115,91 @@
     return "(" + fmt(c * s.ahead - sn * s.left) + ", " + fmt(sn * s.ahead + c * s.left) + ")";
   }
 
+  // ---- lesson 3.4: differential drive: two wheel speeds make a straight line, a curve or a spin ----
+  var DD_TRACK = 0.43, DD_T = 4, DD_DT = 0.02;
+  function ddPath(s) {   // the lesson's update(): v = (l + r) / 2, w = (r - l) / track, then move the pose on
+    var x = 0, y = 0, h = 0, dl = 0, dr = 0, out = [{ x: 0, y: 0, h: 0, dl: 0, dr: 0 }];
+    var v = (s.left + s.right) / 2, w = (s.right - s.left) / DD_TRACK;
+    for (var k = 0; k < DD_T / DD_DT; k++) {
+      x += v * Math.cos(h) * DD_DT; y += v * Math.sin(h) * DD_DT; h += w * DD_DT;
+      dl += s.left * DD_DT; dr += s.right * DD_DT;
+      out.push({ x: x, y: y, h: h, dl: dl, dr: dr });
+    }
+    return out;
+  }
+  function ddAt(path, t) { return path[Math.min(path.length - 1, Math.round(t * (path.length - 1)))]; }
+  S.diffdrive = {
+    title: "Two wheels, one path",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 4000; },
+    camera3d: { position: [-1.2, -2.8, 2.4], target: [0.6, 0.4, 0.1] },
+    follow: function (h) { return [h.rover.group.position.x, h.rover.group.position.y, 0.1]; },
+    controls: [
+      { key: "left", label: "left wheel", min: -1, max: 1, step: 0.05, value: 0.3, unit: "m/s", digits: 2 },
+      { key: "right", label: "right wheel", min: -1, max: 1, step: 0.05, value: 0.6, unit: "m/s", digits: 2 }
+    ],
+    readout: function (s) {
+      var v = (s.left + s.right) / 2, w = (s.right - s.left) / DD_TRACK;
+      var shape = Math.abs(w) < 1e-9 ? (Math.abs(v) < 1e-9 ? "standing still" : "a straight line") :
+        Math.abs(v) < 1e-9 ? "a spin on the spot" : "a circle of radius " + (+Math.abs(v / w).toFixed(3)) + " m";
+      return "v = (left + right) / 2 = <b>" + (+v.toFixed(3)) + " m/s</b> &nbsp; w = (right - left) / track = <b>" + (+w.toFixed(3)) +
+        " rad/s</b> &nbsp; track = 0.43 m &nbsp; path: " + shape;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var path = ddPath(s), now = ddAt(path, s.t), minx = -0.5, maxx = 0.5, miny = -0.5, maxy = 0.5;
+      path.forEach(function (p) { minx = Math.min(minx, p.x - 0.4); maxx = Math.max(maxx, p.x + 0.4); miny = Math.min(miny, p.y - 0.4); maxy = Math.max(maxy, p.y + 0.4); });
+      var pad = 24, u = Math.min((w - 2 * pad) / (maxx - minx), (h - 2 * pad) / (maxy - miny));
+      var ox = (w - (maxx - minx) * u) / 2 - minx * u, oy = (h + (maxy - miny) * u) / 2 + miny * u;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+      for (var gx = Math.ceil(minx); gx <= maxx; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), Y(miny)); ctx.lineTo(X(gx), Y(maxy)); ctx.stroke(); }
+      for (var gy = Math.ceil(miny); gy <= maxy; gy++) { ctx.beginPath(); ctx.moveTo(X(minx), Y(gy)); ctx.lineTo(X(maxx), Y(gy)); ctx.stroke(); }
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText("grid: 1 m", 8, 16);
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.beginPath();
+      path.forEach(function (p, i) { if (i === 0) ctx.moveTo(X(p.x), Y(p.y)); else ctx.lineTo(X(p.x), Y(p.y)); }); ctx.stroke(); ctx.setLineDash([]);
+      var upto = Math.round(s.t * (path.length - 1));
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3; ctx.beginPath();
+      for (var i = 0; i <= upto; i++) { if (i === 0) ctx.moveTo(X(path[i].x), Y(path[i].y)); else ctx.lineTo(X(path[i].x), Y(path[i].y)); }
+      ctx.stroke();
+      // the robot, with an arrow at each wheel for its speed
+      var r = Math.max(10, 0.28 * u), c = Math.cos(now.h), sn = Math.sin(now.h);
+      drawRoverTop(ctx, X(now.x), Y(now.y), now.h, r, th);
+      [[s.left, 1], [s.right, -1]].forEach(function (wv) {
+        var bx = now.x - sn * 0.215 * wv[1], by = now.y + c * 0.215 * wv[1], len = wv[0] * 0.6;
+        ctx.strokeStyle = wv[1] > 0 ? "#2f6fd0" : "#c2412d"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(X(bx), Y(by)); ctx.lineTo(X(bx + c * len), Y(by + sn * len)); ctx.stroke();
+      });
+      ctx.fillStyle = "#2f6fd0"; ctx.fillText("left wheel", 8, 32); ctx.fillStyle = "#c2412d"; ctx.fillText("right wheel", 8, 48);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(20, 20, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6);
+      grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      var mat = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6, side: T.DoubleSide });
+      var ribbon = new T.Mesh(new T.BufferGeometry(), mat); ribbon.receiveShadow = true; scene.add(ribbon);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { rover: rover, ribbon: ribbon, key: null, T: T };
+    },
+    update3d: function (h, s, T) {
+      var path = ddPath(s), now = ddAt(path, s.t), upto = Math.round(s.t * (path.length - 1)), key = s.left + "," + s.right + "," + upto;
+      if (key !== h.key) {   // a flat ribbon along the path driven so far
+        var pos = [];
+        for (var i = 1; i <= upto; i++) {
+          var a = path[i - 1], b = path[i], nx = -Math.sin(b.h) * 0.03, ny = Math.cos(b.h) * 0.03, mx = -Math.sin(a.h) * 0.03, my = Math.cos(a.h) * 0.03;
+          pos.push(a.x + mx, a.y + my, 0.003, a.x - mx, a.y - my, 0.003, b.x + nx, b.y + ny, 0.003,
+                   a.x - mx, a.y - my, 0.003, b.x - nx, b.y - ny, 0.003, b.x + nx, b.y + ny, 0.003);
+        }
+        h.ribbon.geometry.dispose();
+        var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        h.ribbon.geometry = g; h.key = key;
+      }
+      h.rover.group.position.set(now.x, now.y, 0); h.rover.group.rotation.z = now.h;
+      // wheels 0 and 1 are on the left (+y), 2 and 3 on the right: each turns by its own distance
+      h.rover.wheels.forEach(function (w, i) { w.rotation.y = (i < 2 ? now.dl : now.dr) / h.rover.radius; });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
