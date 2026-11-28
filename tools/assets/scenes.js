@@ -3024,5 +3024,74 @@
     }
   };
 
+  // ---- lesson 9.2: proportional control, the command is the gain times the error ----
+  var PC_T = 8;
+  function pcRun(s) {   // lesson 9.2's robot and controller, exactly
+    var m = 12 + s.load, x = 0, v = 0, rr = 0.02 * m * 9.81, out = [{ t: 0, x: 0, u: 0 }], peak = 0;
+    for (var i = 0; i < PC_T * 100; i++) {
+      var u = Math.max(-1, Math.min(1, s.kp * (1 - x)));
+      var roll = v > 1e-9 ? rr : (v < -1e-9 ? -rr : 0), f = 60 * u - 40 * v - roll;
+      if (Math.abs(v) < 1e-9 && Math.abs(60 * u) <= rr) f = 0;
+      v += f / m * 0.01; x += v * 0.01; peak = Math.max(peak, x); out.push({ t: (i + 1) * 0.01, x: x, u: u });
+    }
+    out.peak = peak;
+    return out;
+  }
+  S.pcontrol = {
+    title: "Push in proportion to the error",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 6000; },
+    camera3d: { position: [0.6, -2.6, 1.4], target: [1.6, 0, 0.15] },
+    controls: [
+      { key: "kp", label: "proportional gain Kp", min: 0.5, max: 8, step: 0.5, value: 2 },
+      { key: "load", label: "load on board", min: 0, max: 20, step: 1, value: 0, unit: "kg" }
+    ],
+    readout: function (s) {
+      var run = pcRun(s), now = run[Math.round(s.t * (run.length - 1))], end = run[run.length - 1].x;
+      var over = Math.max(0, run.peak - 1);
+      return "t = " + now.t.toFixed(1) + " s &nbsp; error " + (1 - now.x).toFixed(3) + " m &nbsp; command " + now.u.toFixed(2) +
+        (Math.abs(now.u) >= 1 ? " (clamped)" : "") + " &nbsp; overshoot <b>" + (100 * over).toFixed(1) + " cm</b> &nbsp; ends " +
+        (end < 1 ? (100 * (1 - end)).toFixed(1) + " cm short" : (100 * (end - 1)).toFixed(1) + " cm past");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = pcRun(s), k = Math.round(s.t * (run.length - 1)), gx = 50, gy = 14, gw = w - gx - 16, gh = h * 0.62;
+      function X(t) { return gx + t / PC_T * gw; } function Y(x) { return gy + gh - x / 1.4 * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0, 0.5, 1].forEach(function (v) { ctx.fillText(v + " m", gx - 4, Y(v) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= PC_T; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, Y(1)); ctx.lineTo(gx + gw, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText("the target: 1 m", gx + 6, Y(1) + 14);
+      // the command, as a faint band along the bottom of the graph
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { var cy = gy + gh - 6 - run[j].u * 22; if (j) ctx.lineTo(X(run[j].t), cy); else ctx.moveTo(X(0), cy); } ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.fillText("command", gx + gw - 4, gy + gh - 32);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { if (i) ctx.lineTo(X(run[i].t), Y(run[i].x)); else ctx.moveTo(X(0), Y(0)); } ctx.stroke();
+      var ty = h - 14, u = (w - 40) / 2.2, x0 = 20;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(x0 + 2 * u, ty); ctx.stroke();
+      ctx.fillStyle = "#c2412d"; ctx.fillRect(x0 + u - 1, ty - 24, 2, 24);
+      var cx = x0 + run[k].x * u; ctx.fillStyle = th.ink; ctx.fillRect(cx - 0.56 * u, ty - 16, 0.56 * u, 12);
+      if (s.load > 0) { ctx.fillStyle = "#a88b62"; var cs = 6 + s.load * 0.6; ctx.fillRect(cx - 0.36 * u, ty - 16 - cs, cs * 1.2, cs); }
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 3));
+      var line = new T.Mesh(new T.PlaneGeometry(0.03, 1.3), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(LP_X0 + 1 + OB_NOSE, 0, 0.002); scene.add(line);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var crate = new T.Mesh(new Rounded(1, 1, 1, 3, 0.06), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      crate.castShadow = true; rover.group.add(crate);
+      return { rover: rover, crate: crate };
+    },
+    update3d: function (h, s) {
+      var run = pcRun(s), r = run[Math.round(s.t * (run.length - 1))], x = LP_X0 + r.x;
+      h.rover.group.position.x = x; h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
+      var size = 0.05 + s.load * 0.009;
+      h.crate.visible = s.load > 0; h.crate.scale.set(size * 1.2, size * 1.2, size); h.crate.position.set(-0.04, 0, 0.28 + size / 2);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

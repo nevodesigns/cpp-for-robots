@@ -415,3 +415,11 @@ Part 9 starts. Lesson 9.1 teaches open-loop control (lesson 8.6's robot given th
 Its demo, `loop`, drives the robot at a 1 m line with a crate on board that grows with the load slider, by open loop or by the full-power-then-off rule; the 2D view plots distance against time with the target dashed, and the readout says how far short or past it ends.
 
 Caught on the way: the first model had too little braking and coasted more than a metre past the target; the motor's speed-dependent braking was doubled (as a real motor brakes through its back-EMF), and the open-loop command recomputed for 0.5 m/s. The recorded outputs, first taken from a slightly different test program, were replaced by the lesson's own, and two task answers were corrected from runs.
+
+## 28 November 2026: lesson 9.2, proportional control
+
+Lesson 9.2 teaches command = Kp times error, clamped to what the motors can do; three gains on lesson 9.1's robot (Kp 0.5 stops 8 or 15 cm short, Kp 2 overshoots 8 or 20 cm, Kp 5 overshoots 13 or 22 cm); steady-state error and its bound `2.35 / 60 / Kp`; the gain trade-off; saturation; and turning to face a heading with a normalised error. 1 runnable example, all checked (214 across the course).
+
+Its demo, `pcontrol`, has sliders for the gain and the load; the 2D view plots distance against time with the target dashed and the command along the bottom, and the readout gives the error, command (marked when clamped), overshoot and where it ends. The 3D view reuses lesson 9.1's track, rover and crate.
+
+Caught by the checker and a gain sweep: the recorded output differed in the last digits and was replaced. Two task answers were wrong: Kp 1, not 2, is the gain that ends within a centimetre with the least overshoot (0.991 m, none); and the hand estimate of 3.9 cm short at Kp 1 is only the worst case, since the run stops 0.85 cm short because the robot coasts in. Both now say so.
