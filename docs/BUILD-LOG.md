@@ -80,3 +80,13 @@ Lesson 1.9 teaches writing and calling functions (`deg_to_rad`, `ticks_to_metres
 Its demo, `waypoints`, sends the robot round four traffic cones in the room from lesson 1.5. Each leg is one call of the two functions with different arguments; the slider sets how many calls have been made, the readout lists each call and what it returned, and Play turns and drives the robot along the legs. The room and its 2D plan are now shared helpers (`makeRoom`, `drawRoom`, `drawRoverTop`), used by both `dock` and `waypoints`.
 
 Caught on the way: a task's solution said 1 m is 3259.5 ticks; it is 3259.49, and the text was corrected.
+
+## 28 November 2026: lesson 1.10, errors you will see; Part 1 complete
+
+Lesson 1.10 teaches the four kinds of error (compile, link, crash, logic), how to read a GCC message (file, line, column, `error:`, `warning:`, `note:`, fix the first one first, the mistake may be on the line before), the six compile errors beginners meet most, warnings with `-Wall`, `-Wextra` and `-Werror`, link errors (`undefined reference`), a crash (`SIGFPE` from an integer division by zero), `inf` and `nan`, and finding a logic error by testing against a known answer and printing what the loop does. It ends with the Part 1 project, a route planner that uses every lesson of the part. 3 runnable examples and 7 that must not compile, all checked (69 across the course). It has no demo: none of it is a picture.
+
+Every error message quoted in the lesson was taken from GCC 13.2 on the Compiler Explorer service, the same compiler the Run button uses, so the page and the lesson agree word for word.
+
+Fixed on the way: the lesson first said `-Wall` was shown in lesson 1.2, which compiles with plain `g++`. It now says so. Lessons 1.9 and 1.10 promise that Part 6 covers programs in several files and a debugger, which the plan did not have, so Part 6 gained two lessons at its start: 6.1 Several files and CMake, and 6.2 Using a debugger (the rest moved down to 6.3 to 6.8).
+
+Part 1 (10 lessons) is complete. Next is Part 2, Organising data.
