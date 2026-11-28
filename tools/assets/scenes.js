@@ -2234,5 +2234,75 @@
     }
   };
 
+  // ---- lesson 7.2: a scan in the robot's frame, turned onto the map by a rotation matrix ----
+  function scanAt(headingRad) {   // ranges for a robot at LD_POS facing headingRad; reading i is at i degrees in its own frame
+    var out = [];
+    for (var i = 0; i < 360; i += 2) {
+      var a = headingRad + i * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), ox = LD_POS[0], oy = LD_POS[1];
+      var t = Math.min(dx > 0 ? (ROOM_W - ox) / dx : dx < 0 ? -ox / dx : Infinity, dy > 0 ? (ROOM_H - oy) / dy : dy < 0 ? -oy / dy : Infinity);
+      LD_BOXES.forEach(function (b) { t = Math.min(t, rayBox(ox, oy, dx, dy, b)); });
+      t = Math.min(t, rayCircle(ox, oy, dx, dy, LD_PILLAR), LD_MAX);
+      out.push({ x: t * Math.cos(i * Math.PI / 180), y: t * Math.sin(i * Math.PI / 180) });   // robot frame
+    }
+    return out;
+  }
+  function rtPlace(s) {   // the points on the map: position + R * p, or position + p if the rotation is forgotten
+    var h = s.heading * Math.PI / 180, c = Math.cos(h), sn = Math.sin(h);
+    return scanAt(h).map(function (p) {
+      return s.apply ? { x: LD_POS[0] + c * p.x - sn * p.y, y: LD_POS[1] + sn * p.x + c * p.y } : { x: LD_POS[0] + p.x, y: LD_POS[1] + p.y };
+    });
+  }
+  S.rotate = {
+    title: "Turning a scan onto the map",
+    aspect: 0.56,
+    camera3d: { position: [1.0, -2.6, 4.4], target: [2.8, 2.3, 0] },
+    controls: [
+      { key: "heading", label: "robot heading", min: -180, max: 180, step: 5, value: 40, unit: "deg" },
+      { key: "apply", label: "multiply by R (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var h = s.heading * Math.PI / 180, c = Math.cos(h), sn = Math.sin(h);
+      return "R = | " + c.toFixed(3) + " &nbsp;" + (-sn).toFixed(3) + " | &nbsp; | " + sn.toFixed(3) + " &nbsp;" + c.toFixed(3) + " | &nbsp; " +
+        (s.apply ? "each point: robot position + R &times; p" : "<span class=\"over\">rotation forgotten: robot position + p</span>");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var pw = w * 0.36, scan = scanAt(s.heading * Math.PI / 180), cx = pw / 2 + 6, cy = h / 2, k = Math.min(pw, h) / 11;
+      // left: the scan as the robot sees it, always facing right
+      ctx.strokeStyle = th.line; ctx.strokeRect(6, 6, pw, h - 12);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillText("in the robot's frame", 12, 20);
+      ctx.fillStyle = th.accent; scan.forEach(function (p) { ctx.fillRect(cx + p.x * k - 1.5, cy - p.y * k - 1.5, 3, 3); });
+      drawRoverTop(ctx, cx, cy, 0, 7, th);
+      // right: the map, with the points placed
+      ctx.save(); ctx.translate(pw + 14, 0);
+      var R = drawRoom(ctx, w - pw - 14, h, th), X = R.X, Y = R.Y;
+      ctx.fillStyle = th.dim;
+      LD_BOXES.forEach(function (b) { ctx.fillRect(X(b[0] - b[2] / 2), Y(b[1] + b[3] / 2), b[2] * R.u, b[3] * R.u); });
+      ctx.beginPath(); ctx.arc(X(LD_PILLAR[0]), Y(LD_PILLAR[1]), LD_PILLAR[2] * R.u, 0, 7); ctx.fill();
+      ctx.fillStyle = s.apply ? th.accent : "#c2412d";
+      rtPlace(s).forEach(function (p) { ctx.fillRect(X(p.x) - 1.5, Y(p.y) - 1.5, 3, 3); });
+      drawRoverTop(ctx, X(LD_POS[0]), Y(LD_POS[1]), s.heading * Math.PI / 180, Math.max(7, R.u * 0.2), th);
+      ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var crate = new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }), Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      LD_BOXES.forEach(function (b) { var m = new T.Mesh(new Rounded(b[2], b[3], 0.5, 3, 0.015), crate); m.position.set(b[0], b[1], 0.25); m.castShadow = m.receiveShadow = true; scene.add(m); });
+      var pil = new T.Mesh(new T.CylinderGeometry(LD_PILLAR[2], LD_PILLAR[2], 1.2, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0xdedbd2, roughness: 0.7 }));
+      pil.rotation.x = Math.PI / 2; pil.position.set(LD_PILLAR[0], LD_PILLAR[1], 0.6); pil.castShadow = pil.receiveShadow = true; scene.add(pil);
+      var good = new T.PointsMaterial({ color: new T.Color(th.accent), size: 0.1 }), bad = new T.PointsMaterial({ color: 0xc2412d, size: 0.1 });
+      var pts = new T.Points(new T.BufferGeometry(), good); scene.add(pts);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { pts: pts, good: good, bad: bad, rover: rover, key: null };
+    },
+    update3d: function (h, s, T) {
+      var hd = s.heading * Math.PI / 180;
+      h.rover.group.position.set(LD_POS[0] - 0.08 * Math.cos(hd), LD_POS[1] - 0.08 * Math.sin(hd), 0); h.rover.group.rotation.z = hd;
+      var key = s.heading + "," + s.apply; if (key === h.key) return;
+      var arr = []; rtPlace(s).forEach(function (p) { arr.push(p.x, p.y, 0.33); });
+      h.pts.geometry.dispose(); var g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(arr, 3)); h.pts.geometry = g;
+      h.pts.material = s.apply ? h.good : h.bad; h.key = key;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

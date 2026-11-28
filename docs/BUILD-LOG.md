@@ -319,3 +319,11 @@ Parts 7 to 15, 53 lessons, planned in detail in `PLAN.md` and added to `course/c
 Part 7 starts, the first robotics part. Lesson 7.1 teaches points against vectors (which operations make sense), length, unit vectors and `normalised` (safe for a zero vector), the facing direction from a heading, the dot product as "ahead or behind" and as a projection, the 2D cross product as "left or right", the signed turn angle `std::atan2(cross, dot)` (and why not `acos`), and the cross-track error and progress along a path. 2 runnable examples, all checked (194 across the course).
 
 Its demo, `vectors`, has sliders for the robot's heading and a goal's position. The 2D view draws the vector to the goal, the dot product as the distance along the facing direction, the cross product as the distance to the side, and the turn as an arc; the 3D view puts a traffic cone at the goal with the same lines on the floor.
+
+## 29 November 2026: lesson 7.2, rotation in 2D as a matrix
+
+Lesson 7.2 teaches polar and Cartesian forms (a lidar reading into a point), the 2D rotation matrix as lesson 3.3's `rotate` written as a grid, a `Mat2` with matrix times vector (rows dotted with the vector), rotating a scan with one matrix, matrix multiplication as "one rotation, then another" read right to left, reading the angle back out, the transpose as the inverse and the identity matrix, and orthonormal matrices, lengths kept, and the determinant. 2 runnable examples, all checked (196 across the course).
+
+Its demo, `rotate`, ray-casts a real scan for the robot at any heading in lesson 2.1's room. The 2D view shows the scan in the robot's own frame beside the map with the points placed by position plus R times p; switching the rotation off places them by position plus p, in red, off the walls. The 3D view shows the same points on the room's walls and crates.
+
+Caught by the checker: the rotation example's recorded output had the stray `-0` on the wrong line; the real output is recorded and the sentence about it corrected.
