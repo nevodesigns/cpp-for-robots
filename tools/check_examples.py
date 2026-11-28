@@ -124,7 +124,9 @@ with tempfile.TemporaryDirectory() as tmp:
             if c.returncode != 0:
                 print("%s: does not compile\n%s" % (where, c.stderr)); bad += 1
                 continue
-            r = subprocess.run([exe], input=given, capture_output=True, text=True, timeout=10)
+            # run in an empty folder of its own, so examples that write files leave nothing behind
+            with tempfile.TemporaryDirectory() as run_dir:
+                r = subprocess.run([exe], input=given, capture_output=True, text=True, timeout=10, cwd=run_dir)
             # spaces at the end of a line cannot be seen on the page, so they are not compared
             if out is not None and same(r.stdout) != same(out):
                 print("%s: prints\n%s\nbut the lesson shows\n%s" % (where, r.stdout, out)); bad += 1

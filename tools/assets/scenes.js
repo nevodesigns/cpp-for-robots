@@ -1789,5 +1789,71 @@
     }
   };
 
+  // ---- lesson 5.6: a run logged to CSV, read back and replayed row by row ----
+  // The log was "recorded" on lesson 1.9's route: a row every 0.5 s at 0.4 m/s, turning on the spot at each waypoint.
+  var RP_LOG = (function () {
+    var rows = [], t = 0, calls = wpCalls(), x = WP_START[0], y = WP_START[1], h = 0;
+    rows.push({ t: 0, x: x, y: y, h: h });
+    calls.forEach(function (c) {
+      var turn = Math.atan2(Math.sin(c.head - h), Math.cos(c.head - h)), n = Math.max(1, Math.round(Math.abs(turn) / 0.5));
+      for (var i = 1; i <= n; i++) { t += 0.5; rows.push({ t: t, x: x, y: y, h: h + turn * i / n }); }
+      h = c.head;
+      var steps = Math.max(1, Math.round(c.dist / 0.2));
+      for (var j = 1; j <= steps; j++) { t += 0.5; rows.push({ t: t, x: c.from[0] + (c.to[0] - c.from[0]) * j / steps, y: c.from[1] + (c.to[1] - c.from[1]) * j / steps, h: h }); }
+      x = c.to[0]; y = c.to[1];
+    });
+    return rows;
+  })();
+  function rpRow(s) { return Math.min(RP_LOG.length - 1, Math.round(s.t < 1 ? s.t * (RP_LOG.length - 1) : s.row)); }
+  function rpLine(r) { return [r.t.toFixed(1), r.x.toFixed(2), r.y.toFixed(2), r.h.toFixed(3)].join(","); }
+  S.replay = {
+    title: "Replaying a logged run",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 7000; },
+    camera3d: { position: [2.4, -3.8, 5.4], target: [3, 2.4, 0] },
+    controls: [{ key: "row", label: "row of the log", min: 0, max: RP_LOG.length - 1, step: 1, value: 20 }],
+    readout: function (s) {
+      var k = rpRow(s), r = RP_LOG[k];
+      return "run.csv has " + RP_LOG.length + " rows &nbsp; row " + k + ": <b>" + rpLine(r) + "</b> &nbsp; (t, x, y, heading in radians)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var k = rpRow(s), cw = Math.min(250, w * 0.36), lh = 17, n = Math.floor((h - 40) / lh);
+      // the file itself, a few lines either side of the current row
+      ctx.fillStyle = th.panel; ctx.fillRect(8, 8, cw, h - 16);
+      ctx.strokeStyle = th.line; ctx.strokeRect(8, 8, cw, h - 16);
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      var first = Math.max(0, Math.min(RP_LOG.length - n + 1, k - Math.floor(n / 2)));
+      ctx.fillStyle = th.dim; ctx.fillText(first === 0 ? "t,x,y,heading" : "...", 16, 26);
+      for (var i = 0; i < n - 1 && first + i < RP_LOG.length; i++) {
+        var row = first + i, y0 = 26 + (i + 1) * lh;
+        if (row === k) { ctx.fillStyle = th.accent; ctx.globalAlpha = 0.25; ctx.fillRect(10, y0 - 12, cw - 4, lh); ctx.globalAlpha = 1; }
+        ctx.fillStyle = row === k ? th.ink : th.dim; ctx.fillText(rpLine(RP_LOG[row]), 16, y0);
+      }
+      // the room, with the path read so far
+      ctx.save(); ctx.translate(cw + 16, 0);
+      var R = drawRoom(ctx, w - cw - 16, h, th), X = R.X, Y = R.Y;
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { if (j === 0) ctx.moveTo(X(RP_LOG[j].x), Y(RP_LOG[j].y)); else ctx.lineTo(X(RP_LOG[j].x), Y(RP_LOG[j].y)); }
+      ctx.stroke();
+      drawRoverTop(ctx, X(RP_LOG[k].x), Y(RP_LOG[k].y), RP_LOG[k].h, Math.max(7, R.u * 0.2), th);
+      ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var mat = decal(new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 2);
+      var legs = []; for (var i = 1; i < RP_LOG.length; i++) { var m = floorBar(T, mat, 0.05); scene.add(m); legs.push(m); }
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { rover: rover, legs: legs };
+    },
+    update3d: function (h, s) {
+      var k = rpRow(s), r = RP_LOG[k];
+      h.legs.forEach(function (m, i) {
+        if (i < k) m.setEnds(RP_LOG[i].x, RP_LOG[i].y, RP_LOG[i + 1].x, RP_LOG[i + 1].y, 0.003); else m.visible = false;
+      });
+      h.rover.group.position.set(r.x, r.y, 0); h.rover.group.rotation.z = r.h;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
