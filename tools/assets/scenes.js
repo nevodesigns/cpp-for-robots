@@ -194,5 +194,101 @@
     }
   };
 
+  // ---- lesson 1.5: how far is the dock? Pythagoras on the floor of a room ----
+  // The room is 6 m by 5 m with the dock fixed at (4, 4.5); the sliders move the robot.
+  var DOCK_X = 4.0, DOCK_Y = 4.5, ROOM_W = 6, ROOM_H = 5;
+  function dockMaths(s) {
+    var dx = DOCK_X - s.rx, dy = DOCK_Y - s.ry;
+    return { dx: dx, dy: dy, dist: Math.sqrt(dx * dx + dy * dy), deg: Math.atan2(dy, dx) * 180 / Math.PI };
+  }
+  function trim(v) { return String(+v.toFixed(2)); }
+  // a flat strip on the floor from (x1, y1) to (x2, y2)
+  function floorBar(T, mat, width) {
+    var m = new T.Mesh(new T.PlaneGeometry(1, width), mat); m.receiveShadow = true;
+    m.setEnds = function (x1, y1, x2, y2, z) {
+      var len = Math.hypot(x2 - x1, y2 - y1);
+      m.visible = len > 0.01; m.scale.x = Math.max(0.001, len);
+      m.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); m.rotation.z = Math.atan2(y2 - y1, x2 - x1);
+    };
+    return m;
+  }
+  S.dock = {
+    title: "How far is the dock?",
+    aspect: 0.62,
+    camera3d: { position: [2.2, -3.6, 5.2], target: [3, 2.4, 0] },
+    controls: [
+      { key: "rx", label: "robot x", min: 0, max: 6, step: 0.5, value: 1, unit: "m", digits: 1 },
+      { key: "ry", label: "robot y", min: 0, max: 5, step: 0.5, value: 0.5, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var m = dockMaths(s);
+      return "dx = " + trim(m.dx) + " &nbsp; dy = " + trim(m.dy) + " &nbsp; distance = std::sqrt(dx*dx + dy*dy) = <b>" + m.dist.toFixed(3) + " m</b>" +
+        " &nbsp; direction = std::atan2(dy, dx) = " + (m.deg * Math.PI / 180).toFixed(3) + " rad (" + m.deg.toFixed(1) + "&deg;)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var pad = 34, u = Math.min((w - 2 * pad) / ROOM_W, (h - 2 * pad) / ROOM_H);
+      var ox = (w - ROOM_W * u) / 2, oy = (h + ROOM_H * u) / 2;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace";
+      for (var i = 0; i <= ROOM_W; i++) { ctx.beginPath(); ctx.moveTo(X(i), Y(0)); ctx.lineTo(X(i), Y(ROOM_H)); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(i, X(i), Y(0) + 14); }
+      for (var j = 0; j <= ROOM_H; j++) { ctx.beginPath(); ctx.moveTo(X(0), Y(j)); ctx.lineTo(X(ROOM_W), Y(j)); ctx.stroke(); ctx.textAlign = "right"; ctx.fillText(j, X(0) - 6, Y(j) + 4); }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(ROOM_H), ROOM_W * u, ROOM_H * u);
+      var m = dockMaths(s);
+      // dx along x, then dy up to the dock, then the straight line
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = th.dim; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(X(s.rx), Y(s.ry)); ctx.lineTo(X(DOCK_X), Y(s.ry)); ctx.lineTo(X(DOCK_X), Y(DOCK_Y)); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle = th.accent; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(X(s.rx), Y(s.ry)); ctx.lineTo(X(DOCK_X), Y(DOCK_Y)); ctx.stroke();
+      ctx.fillStyle = th.ink; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      if (Math.abs(m.dx) > 0.01) ctx.fillText("dx = " + trim(m.dx), (X(s.rx) + X(DOCK_X)) / 2, Y(s.ry) + (m.dy >= 0 ? 16 : -8));
+      ctx.textAlign = m.dx >= 0 ? "left" : "right";
+      if (Math.abs(m.dy) > 0.01) ctx.fillText("dy = " + trim(m.dy), X(DOCK_X) + (m.dx >= 0 ? 8 : -8), (Y(s.ry) + Y(DOCK_Y)) / 2);
+      // the dock
+      ctx.fillStyle = th.accent; ctx.fillRect(X(DOCK_X) - 12, Y(DOCK_Y) - 8, 24, 16);
+      ctx.fillStyle = th.ink; ctx.textAlign = "center"; ctx.fillText("dock", X(DOCK_X), Y(DOCK_Y) - 14);
+      // the robot, seen from above, turned to face the dock
+      var a = Math.atan2(m.dy, m.dx), r = Math.max(9, u * 0.22);
+      ctx.save(); ctx.translate(X(s.rx), Y(s.ry)); ctx.rotate(-a);
+      ctx.fillStyle = th.ink; ctx.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+      ctx.fillStyle = th.accent; ctx.fillRect(r - 3, -r * 0.6, 4, r * 1.2);
+      ctx.restore();
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(3, 2.5, -0.001); scene.add(floor);
+      // the room: a grid one metre apart, with a low wall round it
+      var grid = new T.GridHelper(ROOM_W, ROOM_W, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x59606a : 0xb7b2a6);
+      grid.rotation.x = Math.PI / 2; grid.scale.z = ROOM_H / ROOM_W; grid.position.set(ROOM_W / 2, ROOM_H / 2, 0.001);
+      scene.add(grid);
+      var wall = new T.MeshStandardMaterial({ color: th.dark ? 0x3a4049 : 0xcfcac0, roughness: 0.85 });
+      [[ROOM_W / 2, -0.04, ROOM_W + 0.16, 0.08], [ROOM_W / 2, ROOM_H + 0.04, ROOM_W + 0.16, 0.08], [-0.04, ROOM_H / 2, 0.08, ROOM_H], [ROOM_W + 0.04, ROOM_H / 2, 0.08, ROOM_H]].forEach(function (p) {
+        var m = new T.Mesh(new T.BoxGeometry(p[2], p[3], 0.25), wall); m.position.set(p[0], p[1], 0.125); m.castShadow = m.receiveShadow = true; scene.add(m);
+      });
+      // the dock: a base plate and an upright with a charging panel facing into the room
+      var dark = new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.35, roughness: 0.45 });
+      var glow = new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.35, roughness: 0.4 });
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var base = new T.Mesh(new Rounded(0.5, 0.4, 0.03, 3, 0.01), dark); base.position.set(DOCK_X, DOCK_Y, 0.015); base.receiveShadow = base.castShadow = true; scene.add(base);
+      var post = new T.Mesh(new Rounded(0.4, 0.1, 0.32, 3, 0.02), dark); post.position.set(DOCK_X, DOCK_Y + 0.17, 0.19); post.castShadow = true; scene.add(post);
+      var panel = new T.Mesh(new T.BoxGeometry(0.22, 0.01, 0.08), glow); panel.position.set(DOCK_X, DOCK_Y + 0.115, 0.22); scene.add(panel);
+      // the two legs of the triangle (dashed in 2D, plain grey here) and the straight line
+      var legMat = new T.MeshStandardMaterial({ color: th.dark ? 0x9aa3ad : 0x6f6a61, roughness: 0.8 });
+      var lineMat = new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 });
+      var legX = floorBar(T, legMat, 0.035), legY = floorBar(T, legMat, 0.035), line = floorBar(T, lineMat, 0.06);
+      scene.add(legX); scene.add(legY); scene.add(line);
+      var rover = makeRover(T, th.accent);
+      scene.add(rover.group);
+      return { rover: rover, legX: legX, legY: legY, line: line };
+    },
+    update3d: function (h, s) {
+      var m = dockMaths(s);
+      h.rover.group.position.set(s.rx, s.ry, 0);
+      h.rover.group.rotation.z = Math.atan2(m.dy, m.dx);   // facing the dock, the way atan2 says
+      h.legX.setEnds(s.rx, s.ry, DOCK_X, s.ry, 0.003);
+      h.legY.setEnds(DOCK_X, s.ry, DOCK_X, DOCK_Y, 0.003);
+      h.line.setEnds(s.rx, s.ry, DOCK_X, DOCK_Y, 0.004);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

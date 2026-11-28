@@ -34,3 +34,11 @@ Mistakes on the way:
 - The lesson said `int ticks{measured_ticks};` would not compile. The standard forbids it, but GCC on its default settings only warns and compiles it, and the example checker caught the claim. Both the checker and the Run button now compile with `-pedantic-errors`, so GCC enforces the standard and the lesson, the checker and the page agree.
 - The first 3D camera looked at the outer face of the wheel, where the hub is, from too far away: the orbit controls would not come closer than 1.2 m, which suits a robot on a track but not a 5 cm wheel. Each scene now sets its own zoom range, and a scene can name a point for the camera to follow as it moves.
 - Earlier commits were made with an email given on the command line; from this one on, commits use the machine's own git setting.
+
+## 28 November 2026: lesson 1.5, arithmetic
+
+Lesson 1.5 teaches the five operators, the order C++ applies them in, keeping the fraction by converting before dividing, the short forms `+=`, `-=` and `++`, the functions in `<cmath>`, and degrees against radians. Its robot problem is working out how far away the charging dock is, which is Pythagoras. 6 runnable examples, all checked (27 across the course).
+
+Its demo, `dock`, is a 6 m by 5 m room with the dock fixed at (4, 4.5) and sliders for the robot's x and y. The 2D view is a plan of the room with dx and dy drawn dashed and the straight line in the accent colour; the 3D view is the same room with low walls, a charging dock with a lit panel, and the rover turned to face the dock by `atan2(dy, dx)`. The readout writes the sum out in C++.
+
+Mistakes on the way: the recorded output of the radians example first said `cos(90 degrees)` prints `6.12323e-17`, which is what a full-precision pi gives. The lesson writes pi with 15 digits, which gives `1.61554e-15`, and the checker caught it. The output and its explanation were corrected.
