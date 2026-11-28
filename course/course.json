@@ -293,18 +293,397 @@
      "file": "07-project-a-robot-controller"
     }
    ]
+  },
+  {
+   "number": "7",
+   "title": "The maths of moving things",
+   "dir": "part-7",
+   "blurb": "Where things are and which way they face, in 2D and 3D, as code you write yourself.",
+   "lessons": [
+    {
+     "id": "7.1",
+     "title": "Points, vectors and frames",
+     "robot": "A lidar point, the robot and the map: three frames, one point",
+     "file": "01-points-vectors-and-frames"
+    },
+    {
+     "id": "7.2",
+     "title": "Rotation in 2D as a matrix",
+     "robot": "Turning a whole scan by the robot's heading at once",
+     "file": "02-rotation-in-2d-as-a-matrix"
+    },
+    {
+     "id": "7.3",
+     "title": "Transforms: rotate, then move",
+     "robot": "Chaining sensor to robot to world in one 3 by 3 matrix",
+     "file": "03-transforms-rotate-then-move"
+    },
+    {
+     "id": "7.4",
+     "title": "Rotations in 3D",
+     "robot": "A camera tilted down, on a robot turned left",
+     "file": "04-rotations-in-3d"
+    },
+    {
+     "id": "7.5",
+     "title": "Quaternions",
+     "robot": "An IMU's orientation, without gimbal lock",
+     "file": "05-quaternions"
+    },
+    {
+     "id": "7.6",
+     "title": "A small maths library, then Eigen",
+     "robot": "Writing Vec3 and Mat3 yourself, then using the library robots use",
+     "file": "06-a-small-maths-library-then-eigen"
+    }
+   ]
+  },
+  {
+   "number": "8",
+   "title": "How robots move: kinematics",
+   "dir": "part-8",
+   "blurb": "From wheel speeds and joint angles to where the robot goes and where the hand ends up.",
+   "lessons": [
+    {
+     "id": "8.1",
+     "title": "Odometry for a differential drive",
+     "robot": "Adding up encoder ticks into a pose",
+     "file": "01-odometry-for-a-differential-drive"
+    },
+    {
+     "id": "8.2",
+     "title": "Car-like robots: the bicycle model",
+     "robot": "Why a car cannot turn on the spot",
+     "file": "02-car-like-robots-the-bicycle-model"
+    },
+    {
+     "id": "8.3",
+     "title": "A two-link arm: forward kinematics",
+     "robot": "Where the gripper is, from two joint angles",
+     "file": "03-a-two-link-arm-forward-kinematics"
+    },
+    {
+     "id": "8.4",
+     "title": "A two-link arm: inverse kinematics",
+     "robot": "Which angles put the gripper on the cup",
+     "file": "04-a-two-link-arm-inverse-kinematics"
+    },
+    {
+     "id": "8.5",
+     "title": "Velocities and the Jacobian",
+     "robot": "How fast the hand moves when the joints turn",
+     "file": "05-velocities-and-the-jacobian"
+    },
+    {
+     "id": "8.6",
+     "title": "Simulating motion over time",
+     "robot": "Mass, force and integrating step by step",
+     "file": "06-simulating-motion-over-time"
+    }
+   ]
+  },
+  {
+   "number": "9",
+   "title": "Control",
+   "dir": "part-9",
+   "blurb": "Making a robot do what it is told, and keep doing it when the world pushes back.",
+   "lessons": [
+    {
+     "id": "9.1",
+     "title": "Open loop and closed loop",
+     "robot": "Why driving blind for 2 seconds does not give 1 metre",
+     "file": "01-open-loop-and-closed-loop"
+    },
+    {
+     "id": "9.2",
+     "title": "Proportional control",
+     "robot": "Steering towards a line, harder the further off",
+     "file": "02-proportional-control"
+    },
+    {
+     "id": "9.3",
+     "title": "PI and PID",
+     "robot": "Removing the error a P controller leaves, without overshooting",
+     "file": "03-pi-and-pid"
+    },
+    {
+     "id": "9.4",
+     "title": "Tuning, limits and windup",
+     "robot": "A controller that behaves when the motor is at full power",
+     "file": "04-tuning-limits-and-windup"
+    },
+    {
+     "id": "9.5",
+     "title": "Following a path: pure pursuit",
+     "robot": "Chasing a point a little way ahead on the path",
+     "file": "05-following-a-path-pure-pursuit"
+    },
+    {
+     "id": "9.6",
+     "title": "Cascaded control",
+     "robot": "A speed loop inside a position loop",
+     "file": "06-cascaded-control"
+    }
+   ]
+  },
+  {
+   "number": "10",
+   "title": "Sensors and filtering",
+   "dir": "part-10",
+   "blurb": "What sensors really report, and how to get the truth out of noisy numbers.",
+   "lessons": [
+    {
+     "id": "10.1",
+     "title": "Noise, mean and variance",
+     "robot": "How much to trust a reading",
+     "file": "01-noise-mean-and-variance"
+    },
+    {
+     "id": "10.2",
+     "title": "Encoders, gyros and accelerometers",
+     "robot": "Why a gyro drifts and an accelerometer shakes",
+     "file": "02-encoders-gyros-and-accelerometers"
+    },
+    {
+     "id": "10.3",
+     "title": "Low-pass and complementary filters",
+     "robot": "A steady tilt angle from two imperfect sensors",
+     "file": "03-low-pass-and-complementary-filters"
+    },
+    {
+     "id": "10.4",
+     "title": "The Kalman filter in one dimension",
+     "robot": "Blending a prediction with a measurement",
+     "file": "04-the-kalman-filter-in-one-dimension"
+    },
+    {
+     "id": "10.5",
+     "title": "A Kalman filter with matrices",
+     "robot": "Position and velocity, from position readings alone",
+     "file": "05-a-kalman-filter-with-matrices"
+    },
+    {
+     "id": "10.6",
+     "title": "Fusing odometry and an IMU",
+     "robot": "A heading better than either sensor alone",
+     "file": "06-fusing-odometry-and-an-imu"
+    }
+   ]
+  },
+  {
+   "number": "11",
+   "title": "Knowing where you are",
+   "dir": "part-11",
+   "blurb": "Localisation and mapping: from dead reckoning to a robot that builds its own map.",
+   "lessons": [
+    {
+     "id": "11.1",
+     "title": "Dead reckoning and drift",
+     "robot": "How odometry error grows, and why it cannot be fixed by itself",
+     "file": "01-dead-reckoning-and-drift"
+    },
+    {
+     "id": "11.2",
+     "title": "Landmarks",
+     "robot": "Correcting the pose from a beacon of known position",
+     "file": "02-landmarks"
+    },
+    {
+     "id": "11.3",
+     "title": "Particle filters",
+     "robot": "Hundreds of guesses, weighted by what the lidar sees",
+     "file": "03-particle-filters"
+    },
+    {
+     "id": "11.4",
+     "title": "Occupancy grid maps",
+     "robot": "Building a map from scans and a known pose",
+     "file": "04-occupancy-grid-maps"
+    },
+    {
+     "id": "11.5",
+     "title": "Scan matching",
+     "robot": "Lining up two scans to measure how far the robot moved",
+     "file": "05-scan-matching"
+    },
+    {
+     "id": "11.6",
+     "title": "SLAM, in outline",
+     "robot": "Mapping and localising at the same time",
+     "file": "06-slam-in-outline"
+    }
+   ]
+  },
+  {
+   "number": "12",
+   "title": "Planning a path",
+   "dir": "part-12",
+   "blurb": "Finding a way from here to there, around what is in the way.",
+   "lessons": [
+    {
+     "id": "12.1",
+     "title": "Grids and graphs",
+     "robot": "Turning a map into something a search can walk",
+     "file": "01-grids-and-graphs"
+    },
+    {
+     "id": "12.2",
+     "title": "Breadth-first search and Dijkstra",
+     "robot": "The shortest way, square by square",
+     "file": "02-breadth-first-search-and-dijkstra"
+    },
+    {
+     "id": "12.3",
+     "title": "A*",
+     "robot": "Searching towards the goal first",
+     "file": "03-a-star"
+    },
+    {
+     "id": "12.4",
+     "title": "Costmaps and inflation",
+     "robot": "Keeping a robot's width away from walls",
+     "file": "04-costmaps-and-inflation"
+    },
+    {
+     "id": "12.5",
+     "title": "Smoothing a path",
+     "robot": "From a staircase of squares to a path a robot can drive",
+     "file": "05-smoothing-a-path"
+    },
+    {
+     "id": "12.6",
+     "title": "Avoiding what moves",
+     "robot": "A local planner that dodges a person in the corridor",
+     "file": "06-avoiding-what-moves"
+    }
+   ]
+  },
+  {
+   "number": "13",
+   "title": "Robot software for real",
+   "dir": "part-13",
+   "blurb": "The tools real robots are built with: ROS 2, simulators, and getting code onto the robot safely.",
+   "lessons": [
+    {
+     "id": "13.1",
+     "title": "ROS 2: nodes, topics and messages",
+     "robot": "How the parts of lesson 6.7 talk in a real robot",
+     "file": "01-ros-2-nodes-topics-and-messages"
+    },
+    {
+     "id": "13.2",
+     "title": "A ROS 2 node in C++",
+     "robot": "Publishing a scan and subscribing to speed commands",
+     "file": "02-a-ros-2-node-in-c"
+    },
+    {
+     "id": "13.3",
+     "title": "Simulation with Gazebo",
+     "robot": "The lesson 6.7 rover in a simulated world",
+     "file": "03-simulation-with-gazebo"
+    },
+    {
+     "id": "13.4",
+     "title": "Watchdogs and safety layers",
+     "robot": "What stops the robot when the software does not",
+     "file": "04-watchdogs-and-safety-layers"
+    },
+    {
+     "id": "13.5",
+     "title": "Building for the robot's computer",
+     "robot": "Cross-compiling for an ARM board",
+     "file": "05-building-for-the-robot-s-computer"
+    },
+    {
+     "id": "13.6",
+     "title": "Project: an autonomous rover",
+     "robot": "Mapping, planning and driving, in simulation",
+     "file": "06-project-an-autonomous-rover"
+    }
+   ]
+  },
+  {
+   "number": "14",
+   "title": "Robot arms",
+   "dir": "part-14",
+   "blurb": "Arms in three dimensions: geometry, motion, and picking things up.",
+   "lessons": [
+    {
+     "id": "14.1",
+     "title": "Arm geometry in 3D",
+     "robot": "Describing any arm joint by joint",
+     "file": "01-arm-geometry-in-3d"
+    },
+    {
+     "id": "14.2",
+     "title": "Inverse kinematics, numerically",
+     "robot": "Solving for six joints by small steps",
+     "file": "02-inverse-kinematics-numerically"
+    },
+    {
+     "id": "14.3",
+     "title": "Trajectories",
+     "robot": "Moving smoothly from one pose to another",
+     "file": "03-trajectories"
+    },
+    {
+     "id": "14.4",
+     "title": "Joint control",
+     "robot": "Holding a joint still against gravity",
+     "file": "04-joint-control"
+    },
+    {
+     "id": "14.5",
+     "title": "Not hitting things",
+     "robot": "Checking a motion against obstacles before making it",
+     "file": "05-not-hitting-things"
+    },
+    {
+     "id": "14.6",
+     "title": "Project: pick and place",
+     "robot": "Finding a box, reaching it, moving it",
+     "file": "06-project-pick-and-place"
+    }
+   ]
+  },
+  {
+   "number": "15",
+   "title": "Legs and learning",
+   "dir": "part-15",
+   "blurb": "Robots that balance, walk, and get better by trying.",
+   "lessons": [
+    {
+     "id": "15.1",
+     "title": "Balance: the inverted pendulum",
+     "robot": "Why standing still is a control problem",
+     "file": "01-balance-the-inverted-pendulum"
+    },
+    {
+     "id": "15.2",
+     "title": "Gaits",
+     "robot": "How four legs take turns",
+     "file": "02-gaits"
+    },
+    {
+     "id": "15.3",
+     "title": "Learning from demonstrations",
+     "robot": "Copying a person's driving",
+     "file": "03-learning-from-demonstrations"
+    },
+    {
+     "id": "15.4",
+     "title": "Learning by trial",
+     "robot": "Rewards, and a controller found by search",
+     "file": "04-learning-by-trial"
+    },
+    {
+     "id": "15.5",
+     "title": "Where to go next",
+     "robot": "What this course gave you, and the paths beyond it",
+     "file": "05-where-to-go-next"
+    }
+   ]
   }
  ],
- "later": [
-  "The maths of position and rotation",
-  "How an arm moves: kinematics",
-  "Control loops: PID",
-  "Sensors and filtering",
-  "Knowing where the robot is: estimation",
-  "Planning a path",
-  "Driving a wheeled robot",
-  "Robot arms",
-  "Legged robots",
-  "Robots that learn"
- ]
+ "later": []
 }

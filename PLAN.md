@@ -109,9 +109,125 @@ C++ comes first, because everything later is written in it. Every lesson in the 
 | 6.6 | Talking to hardware | Bytes over a serial port, framed and checked |
 | 6.7 | Project: a robot controller | Everything so far, in one small robot program |
 
-### Part 7 onward. Robotics with your C++
+### Parts 7 to 15. Robotics, with your C++
 
-Planned after Part 6 is written and checked, in this order: the maths of position and rotation, how an arm moves (kinematics), control loops (PID), sensors and filtering, knowing where the robot is (estimation), planning a path, driving a wheeled robot, then arms, legged robots and robots that learn. These follow the robotics course in robotics-cpp-from-scratch, rewritten in this course's teaching style.
+Planned in detail once Parts 1 to 6 were written and checked (29 November 2026). They follow the robotics phases of robotics-cpp-from-scratch (06, 13 to 16, 17 to 21, 22 to 39), rewritten in this course's teaching style: a robot problem first, everything taught on the page, runnable examples checked by the checker, and a 2D/3D demo wherever the idea is something a robot does in space. Lessons that need tools the checker does not have (ROS 2, Gazebo, a cross-compiler) show their commands and output as text, and say so.
+
+### Part 7. The maths of moving things
+
+Where things are and which way they face, in 2D and 3D, as code you write yourself.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 7.1 | Points, vectors and frames | A lidar point, the robot and the map: three frames, one point |
+| 7.2 | Rotation in 2D as a matrix | Turning a whole scan by the robot's heading at once |
+| 7.3 | Transforms: rotate, then move | Chaining sensor to robot to world in one 3 by 3 matrix |
+| 7.4 | Rotations in 3D | A camera tilted down, on a robot turned left |
+| 7.5 | Quaternions | An IMU's orientation, without gimbal lock |
+| 7.6 | A small maths library, then Eigen | Writing Vec3 and Mat3 yourself, then using the library robots use |
+
+### Part 8. How robots move: kinematics
+
+From wheel speeds and joint angles to where the robot goes and where the hand ends up.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 8.1 | Odometry for a differential drive | Adding up encoder ticks into a pose |
+| 8.2 | Car-like robots: the bicycle model | Why a car cannot turn on the spot |
+| 8.3 | A two-link arm: forward kinematics | Where the gripper is, from two joint angles |
+| 8.4 | A two-link arm: inverse kinematics | Which angles put the gripper on the cup |
+| 8.5 | Velocities and the Jacobian | How fast the hand moves when the joints turn |
+| 8.6 | Simulating motion over time | Mass, force and integrating step by step |
+
+### Part 9. Control
+
+Making a robot do what it is told, and keep doing it when the world pushes back.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 9.1 | Open loop and closed loop | Why driving blind for 2 seconds does not give 1 metre |
+| 9.2 | Proportional control | Steering towards a line, harder the further off |
+| 9.3 | PI and PID | Removing the error a P controller leaves, without overshooting |
+| 9.4 | Tuning, limits and windup | A controller that behaves when the motor is at full power |
+| 9.5 | Following a path: pure pursuit | Chasing a point a little way ahead on the path |
+| 9.6 | Cascaded control | A speed loop inside a position loop |
+
+### Part 10. Sensors and filtering
+
+What sensors really report, and how to get the truth out of noisy numbers.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 10.1 | Noise, mean and variance | How much to trust a reading |
+| 10.2 | Encoders, gyros and accelerometers | Why a gyro drifts and an accelerometer shakes |
+| 10.3 | Low-pass and complementary filters | A steady tilt angle from two imperfect sensors |
+| 10.4 | The Kalman filter in one dimension | Blending a prediction with a measurement |
+| 10.5 | A Kalman filter with matrices | Position and velocity, from position readings alone |
+| 10.6 | Fusing odometry and an IMU | A heading better than either sensor alone |
+
+### Part 11. Knowing where you are
+
+Localisation and mapping: from dead reckoning to a robot that builds its own map.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 11.1 | Dead reckoning and drift | How odometry error grows, and why it cannot be fixed by itself |
+| 11.2 | Landmarks | Correcting the pose from a beacon of known position |
+| 11.3 | Particle filters | Hundreds of guesses, weighted by what the lidar sees |
+| 11.4 | Occupancy grid maps | Building a map from scans and a known pose |
+| 11.5 | Scan matching | Lining up two scans to measure how far the robot moved |
+| 11.6 | SLAM, in outline | Mapping and localising at the same time |
+
+### Part 12. Planning a path
+
+Finding a way from here to there, around what is in the way.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 12.1 | Grids and graphs | Turning a map into something a search can walk |
+| 12.2 | Breadth-first search and Dijkstra | The shortest way, square by square |
+| 12.3 | A* | Searching towards the goal first |
+| 12.4 | Costmaps and inflation | Keeping a robot's width away from walls |
+| 12.5 | Smoothing a path | From a staircase of squares to a path a robot can drive |
+| 12.6 | Avoiding what moves | A local planner that dodges a person in the corridor |
+
+### Part 13. Robot software for real
+
+The tools real robots are built with: ROS 2, simulators, and getting code onto the robot safely.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 13.1 | ROS 2: nodes, topics and messages | How the parts of lesson 6.7 talk in a real robot |
+| 13.2 | A ROS 2 node in C++ | Publishing a scan and subscribing to speed commands |
+| 13.3 | Simulation with Gazebo | The lesson 6.7 rover in a simulated world |
+| 13.4 | Watchdogs and safety layers | What stops the robot when the software does not |
+| 13.5 | Building for the robot's computer | Cross-compiling for an ARM board |
+| 13.6 | Project: an autonomous rover | Mapping, planning and driving, in simulation |
+
+### Part 14. Robot arms
+
+Arms in three dimensions: geometry, motion, and picking things up.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 14.1 | Arm geometry in 3D | Describing any arm joint by joint |
+| 14.2 | Inverse kinematics, numerically | Solving for six joints by small steps |
+| 14.3 | Trajectories | Moving smoothly from one pose to another |
+| 14.4 | Joint control | Holding a joint still against gravity |
+| 14.5 | Not hitting things | Checking a motion against obstacles before making it |
+| 14.6 | Project: pick and place | Finding a box, reaching it, moving it |
+
+### Part 15. Legs and learning
+
+Robots that balance, walk, and get better by trying.
+
+| # | Lesson | The robot problem |
+|---|---|---|
+| 15.1 | Balance: the inverted pendulum | Why standing still is a control problem |
+| 15.2 | Gaits | How four legs take turns |
+| 15.3 | Learning from demonstrations | Copying a person's driving |
+| 15.4 | Learning by trial | Rewards, and a controller found by search |
+| 15.5 | Where to go next | What this course gave you, and the paths beyond it |
 
 ## The website
 

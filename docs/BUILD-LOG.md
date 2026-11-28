@@ -308,4 +308,8 @@ Its demo, `project`, runs `main.cpp`'s simulation: the 2D view shows the six par
 
 Caught on the way: the checker found that the first build ran before `tests.cpp` appeared in the lesson, so CMake could not find it; the tests file now comes before the build. A task predicted 141 ticks for a wall at 1.2 m; the run gives 140, because after 140 additions of 0.005 the gap is a hair under 0.5, and the solution now explains that, from the real run.
 
-Parts 1 to 6, 46 lessons, are complete. Next: plan the robotics parts in detail.
+Parts 1 to 6, 41 lessons, are complete. Next: plan the robotics parts in detail.
+
+## 29 November 2026: the robotics parts planned
+
+Parts 7 to 15, 53 lessons, planned in detail in `PLAN.md` and added to `course/course.json`, so the site lists them as coming: 7 the maths of moving things, 8 kinematics, 9 control, 10 sensors and filtering, 11 knowing where you are, 12 planning a path, 13 robot software for real (ROS 2, Gazebo, safety, cross-compiling, an autonomous rover project), 14 robot arms, 15 legs and learning. They follow the robotics phases of robotics-cpp-from-scratch in this course's teaching style. Lessons needing tools the checker does not have (ROS 2, Gazebo, a cross-compiler) will show commands and output as text and say so. The home page's separate "then robotics" list is now empty and hidden, since the parts themselves are listed. The course is 94 lessons in all, 41 written.

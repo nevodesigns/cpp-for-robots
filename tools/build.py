@@ -396,6 +396,7 @@ def home_page(spec):
                 rows.append('<li class="soon"><span class="n">%s</span><span class="t">%s</span><span class="r">%s</span></li>' % (l["id"], esc(l["title"]), esc(l["robot"])))
         parts.append('<section class="part"><h3><span>Part %s</span>%s</h3><p class="pd">%s</p><ul class="lessons">%s</ul></section>' % (p["number"], esc(p["title"]), esc(p["blurb"]), "".join(rows)))
     later = "".join("<li>%s</li>" % esc(x) for x in spec["later"])
+    later = ('%s' % later) if later else ""
     body = """<main class="home">
 <section class="hero">
 <p class="kicker">Free course &middot; from zero &middot; in your browser</p>
@@ -412,7 +413,7 @@ def home_page(spec):
 <div class="chead"><h2>The course</h2><p class="prog" data-total="%d"><span class="count">0</span> of %d lessons done</p></div>
 <p class="note-small">%d of %d lessons are written so far. The rest are planned, in this order.</p>
 %s
-<section class="part later"><h3><span>Then</span>Robotics, with your C++</h3><p class="pd">Once the C++ is in your hands, the course moves to the robot itself:</p><ul class="plain">%s</ul></section>
+%s
 </section>
 </main>""" % (first["url"] if first else "#course", total, total, written, total, "".join(parts), later)
     return frame("C++ for Robots: learn C++ by programming robots", "A free course that teaches C++ from zero, with every example taken from a real robot.", "", body, active="course")
