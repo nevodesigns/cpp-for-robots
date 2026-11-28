@@ -289,3 +289,7 @@ Found on the way: ThreadSanitizer refuses to start on this computer's Linux kern
 ## 28 November 2026: lesson 6.5, sharing data safely
 
 Lesson 6.5 keeps lesson 4.3's promise of `std::lock_guard` as RAII and lesson 6.4's of sharing a whole scan under a lock. It teaches `std::mutex` and `std::lock_guard`, a `Latest<T>` class template that a lidar thread writes and the control loop reads (2000 scans written, every read checked, no torn scan; with the locks removed, a local run read about 800 torn scans, so only the locked version is recorded), returning a copy, `mutable` mutexes, holding locks briefly, deadlock and `std::scoped_lock`, a `CommandQueue` with `std::condition_variable` and `std::unique_lock` (commands carried out in order by a waiting robot thread), and lock-free structures. 2 runnable examples, all checked (187 across the course). It has no demo.
+
+## 28 November 2026: stopped for the day
+
+The owner's usage limit ran out. Done today: Parts 1 to 5 complete, Part 6 lessons 6.1 to 6.5. Next: 6.6 Talking to hardware, 6.7 Project: a robot controller, then planning the robotics parts. At the owner's request the handoff notes are no longer in the repository; they are kept on the owner's computer only.

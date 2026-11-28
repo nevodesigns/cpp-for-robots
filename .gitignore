@@ -1,2 +1,5 @@
 public/
 __pycache__/
+
+# kept on this computer only, by the owner's request
+/docs/HANDOFF.md

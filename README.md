@@ -6,8 +6,6 @@ A free course that teaches C++ from the very beginning, using robots as the reas
 
 Every lesson teaches one idea with a robot problem behind it, shows it in small examples you can run in the browser, and ends with tasks that have worked solutions and a short quiz. The plan for the whole course, and the open teaching projects it learned from, are in [PLAN.md](PLAN.md).
 
-Carrying the work on? Start with [docs/HANDOFF.md](docs/HANDOFF.md): the rules, how to work, and where things stand.
-
 ## Build the website
 
 ```bash
