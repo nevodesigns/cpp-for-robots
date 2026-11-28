@@ -407,3 +407,11 @@ Its demo, `integrate`, hangs a weight on a coil spring from a frame (the coil is
 Caught by the checker: the robot run's recorded numbers were first typed with small errors and were replaced by the real output. A task claimed a heavier robot keeps the same top speed; that holds in the program, where rolling resistance is a fixed number, but real rolling resistance grows with weight (to 4.71 N at 24 kg, lowering the top speed to 2.41 m/s, computed), and the answer now says both.
 
 Part 8 (6 lessons) is complete. Next is Part 9, Control.
+
+## 29 November 2026: lesson 9.1, open loop and closed loop
+
+Part 9 starts. Lesson 9.1 teaches open-loop control (lesson 8.6's robot given the command that makes 0.5 m/s for 2 s stops at 0.96, 0.81 or 0.65 m depending on its load), closed-loop control and the parts of a feedback loop (setpoint, measurement, error, controller, plant), the simplest closed-loop rule, full power until the target and then off (always reaches the metre, but overshoots by 36 to 62 cm with the load), bang-bang control and why it chatters, and what proportional control must do. 2 runnable examples, all checked (213 across the course).
+
+Its demo, `loop`, drives the robot at a 1 m line with a crate on board that grows with the load slider, by open loop or by the full-power-then-off rule; the 2D view plots distance against time with the target dashed, and the readout says how far short or past it ends.
+
+Caught on the way: the first model had too little braking and coasted more than a metre past the target; the motor's speed-dependent braking was doubled (as a real motor brakes through its back-EMF), and the open-loop command recomputed for 0.5 m/s. The recorded outputs, first taken from a slightly different test program, were replaced by the lesson's own, and two task answers were corrected from runs.
