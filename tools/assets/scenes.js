@@ -1652,5 +1652,83 @@
     }
   };
 
+  // ---- lesson 5.4: a sensor dropout, handled as std::optional, or papered over with the last reading ----
+  // The robot drives at 0.5 m/s; the sensor goes quiet at t = 2 s; a box is put in the way at t = 2.5 s.
+  var DO_X0 = 0.5, DO_END = 6.0, DO_BOX = 3.0, DO_BOXT = 2.5, DO_T0 = 2.0, DO_STOP = 0.6, DO_T = 7, DO_DT = 0.05;
+  function doRun(s) {
+    var x = DO_X0, v = 0, last = null, out = [], crashed = false;
+    for (var k = 0; k <= DO_T / DO_DT; k++) {
+      var t = k * DO_DT, box = t >= DO_BOXT, nose = x + OB_NOSE, ahead = (box ? DO_BOX : DO_END) - nose;
+      var have = !(t >= DO_T0 && t < DO_T0 + s.gap), reading = have ? ahead : (s.policy ? last : null);
+      if (have) last = ahead;
+      var target = crashed ? 0 : reading === null ? 0 : reading < DO_STOP ? 0 : 0.5;
+      v += Math.max(-2 * DO_DT, Math.min(2 * DO_DT, target - v)); x += v * DO_DT;
+      if (box && x + OB_NOSE >= DO_BOX) { x = DO_BOX - OB_NOSE; v = 0; crashed = true; }
+      out.push({ t: t, x: x, v: v, have: have, reading: reading, box: box, crashed: crashed, ahead: ahead });
+    }
+    return out;
+  }
+  S.dropout = {
+    title: "A reading that did not arrive",
+    animate: true,
+    aspect: 0.46,
+    duration: function () { return 6000; },
+    camera3d: { position: [1.0, -3.4, 1.9], target: [2.8, 0, 0.2] },
+    controls: [
+      { key: "gap", label: "dropout length", min: 0.5, max: 3.5, step: 0.25, value: 2, unit: "s", digits: 2 },
+      { key: "policy", label: "policy (0: optional, 1: last reading)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var run = doRun(s), now = run[Math.round(s.t * (run.length - 1))];
+      var what = now.have ? "latest() = " + now.ahead.toFixed(2) + " m" :
+        s.policy ? "no reading, but using the last one, " + (now.reading === null ? "none" : now.reading.toFixed(2) + " m") + ": driving blind" : "latest() is empty: holding still";
+      return "t = " + now.t.toFixed(1) + " s &nbsp; " + what + (now.crashed ? " &nbsp; <b class=\"over\">hit the box</b>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = doRun(s), now = run[Math.round(s.t * (run.length - 1))], pad = 26, u = (w - 2 * pad) / 6.2, y = h * 0.72;
+      function X(x) { return pad + x * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(DO_END), y); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var m = 0; m <= 6; m++) { ctx.fillRect(X(m) - 1, y, 2, 6); ctx.fillText(m + " m", X(m), y + 18); }
+      ctx.fillRect(X(DO_END), y - h * 0.5, 12, h * 0.5);
+      if (now.box) { ctx.fillStyle = "#a88b62"; ctx.fillRect(X(DO_BOX), y - 0.45 * u, 0.4 * u, 0.45 * u); }
+      var bw = 0.56 * u, bh = bw * 0.36, wr = bw * 0.15, cx = X(now.x);
+      ctx.fillStyle = th.ink; ctx.fillRect(cx - bw / 2, y - wr * 2 - bh, bw, bh);
+      [cx - bw * 0.3, cx + bw * 0.3].forEach(function (c) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(c, y - wr, wr, 0, 7); ctx.fill(); });
+      var by = y - wr * 2 - bh * 0.5, nose = cx + bw / 2;
+      if (now.have) { ctx.strokeStyle = "#c98a12"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose, by); ctx.lineTo(nose + now.ahead * u, by); ctx.stroke(); ctx.setLineDash([]); }
+      else { ctx.fillStyle = "#c2412d"; ctx.fillText("no reading", nose + 40, by - 8); }
+      // the dropout, marked on a time line along the top
+      var tx = pad, tw = w - 2 * pad;
+      ctx.fillStyle = th.line; ctx.fillRect(tx, 18, tw, 4);
+      ctx.fillStyle = "#c2412d"; ctx.fillRect(tx + DO_T0 / DO_T * tw, 16, Math.min(s.gap, DO_T - DO_T0) / DO_T * tw, 8);
+      ctx.fillStyle = th.ink; ctx.fillRect(tx + now.t / DO_T * tw - 1, 12, 3, 16);
+      ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.fillText("time: red is the dropout", tx, 40);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 6));
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(DO_END + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var box = new T.Mesh(new Rounded(0.4, 0.5, 0.45, 3, 0.015), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      box.position.set(DO_BOX + 0.2, 0, 0.225); box.castShadow = box.receiveShadow = true; scene.add(box);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      var lamp = new T.MeshStandardMaterial({ color: 0x555555, emissive: 0x000000, roughness: 0.3 });
+      var bulb = new T.Mesh(new T.SphereGeometry(0.035, 24, 16), lamp); bulb.position.set(-0.16, 0, 0.31); rover.group.add(bulb);
+      return { rover: rover, box: box, beam: beam, lamp: lamp };
+    },
+    update3d: function (h, s) {
+      var run = doRun(s), now = run[Math.round(s.t * (run.length - 1))];
+      h.rover.group.position.x = now.x;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = (now.x - DO_X0) / h.rover.radius; });
+      h.box.visible = now.box;
+      h.beam.visible = now.have && now.ahead > 0.02;
+      var nose = now.x + OB_NOSE; h.beam.scale.set(Math.max(0.001, now.ahead), 1, 1); h.beam.position.set(nose + now.ahead / 2, 0, 0.3);
+      var c = now.crashed ? 0xc2412d : now.have ? 0x000000 : 0xc98a12; h.lamp.emissive.setHex(c); h.lamp.color.setHex(c || 0x555555);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
