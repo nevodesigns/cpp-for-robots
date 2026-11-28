@@ -3332,5 +3332,92 @@
     }
   };
 
+  // ---- lesson 9.6: cascaded control, 3 m with a ramp halfway and a 0.6 m/s limit ----
+  var CS_T = 15;
+  function csSlope(x) { return x >= 1.5 && x <= 2.5 ? 0.1 : 0; }
+  function csHeight(x) { return x < 1.5 ? 0 : x > 2.5 ? 0.1 : 0.1 * (x - 1.5); }
+  var csCache = {};
+  function csRun(s) {   // lesson 9.6's robot, single loop and cascade, exactly
+    var key = s.loops + "/" + s.load + "/" + s.fast; if (csCache[key]) return csCache[key];
+    var m = 12 + s.load, x = 0, v = 0, rr = 0.02 * m * 9.81, out = [{ t: 0, x: 0, v: 0, w: 0 }], peak = 0, top = 0;
+    var kp = s.loops ? (s.fast ? 2 : 0.3) : 3, ki = s.loops ? (s.fast ? 10 : 1) : 2, kd = s.loops ? 0 : 0.5;
+    var integral = 0, prev = 0, first = true;
+    for (var n = 0; n < CS_T * 100; n++) {
+      var want = s.loops ? Math.max(-0.6, Math.min(0.6, 2 * (3 - x))) : NaN;
+      var e = s.loops ? want - v : 3 - x, rate = first ? 0 : (e - prev) / 0.01; first = false; prev = e;
+      var trial = kp * e + ki * (integral + e * 0.01) + kd * rate;
+      if (!((trial >= 1 && e > 0) || (trial <= -1 && e < 0))) integral += e * 0.01;
+      var u = Math.max(-1, Math.min(1, kp * e + ki * integral + kd * rate));
+      var push = 60 * u - m * 9.81 * csSlope(x), f = push - 40 * v - (v > 1e-9 ? rr : (v < -1e-9 ? -rr : 0));
+      if (Math.abs(v) < 1e-9 && Math.abs(push) <= rr) f = 0;
+      v += f / m * 0.01; x += v * 0.01; peak = Math.max(peak, x); top = Math.max(top, v);
+      out.push({ t: (n + 1) * 0.01, x: x, v: v, w: want });
+    }
+    out.peak = peak; out.top = top; csCache[key] = out;
+    return out;
+  }
+  S.cascade = {
+    title: "A speed loop inside a position loop",
+    animate: true,
+    aspect: 0.66,
+    duration: function () { return 8000; },
+    camera3d: { position: [0.9, -3.2, 1.7], target: [2.3, 0, 0.2] },
+    controls: [
+      { key: "loops", label: "controller (0 one PID loop, 1 cascade)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "load", label: "load on board", min: 0, max: 20, step: 1, value: 20, unit: "kg" },
+      { key: "fast", label: "inner loop (0 slow, 1 fast)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var run = csRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + r.t.toFixed(1) + " s &nbsp; " + (s.loops ? "wanted speed " + r.w.toFixed(2) + " m/s &nbsp; " : "") + "speed " + r.v.toFixed(2) +
+        " m/s &nbsp; top speed <b>" + run.top.toFixed(2) + " m/s</b> &nbsp; overshoot <b>" + (100 * Math.max(0, run.peak - 3)).toFixed(1) + " cm</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = csRun(s), k = Math.round(s.t * (run.length - 1)), gx = 50, gw = w - gx - 16, g1 = 14, gh1 = h * 0.42, g2 = g1 + gh1 + 26, gh2 = h * 0.38;
+      function X(t) { return gx + t / CS_T * gw; }
+      function Y1(x) { return g1 + gh1 - x / 3.6 * gh1; } function Y2(v) { return g2 + gh2 - v / 1.5 * gh2; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, g1, gw, gh1); ctx.strokeRect(gx, g2, gw, gh2);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0, 1, 2, 3].forEach(function (v) { ctx.fillText(v + " m", gx - 4, Y1(v) + 4); });
+      [0, 0.6, 1.2].forEach(function (v) { ctx.fillText(v + "", gx - 4, Y2(v) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= CS_T; t += 3) ctx.fillText(t + " s", X(t), g2 + gh2 + 14);
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, Y1(3)); ctx.lineTo(gx + gw, Y1(3)); ctx.stroke();
+      ctx.strokeStyle = "#c2412d"; ctx.beginPath(); ctx.moveTo(gx, Y2(0.6)); ctx.lineTo(gx + gw, Y2(0.6)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.textAlign = "left"; ctx.fillStyle = th.ink; ctx.fillText("distance; the target: 3 m", gx + 6, g1 + 12);
+      ctx.fillStyle = "#c2412d"; ctx.fillText("speed, m/s; the limit: 0.6", gx + 6, g2 + 12);
+      // the ramp's span, shaded on the distance graph
+      ctx.fillStyle = th.dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"; ctx.fillRect(gx, Y1(2.5), gw, Y1(1.5) - Y1(2.5));
+      ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.fillText("the ramp", gx + gw - 4, Y1(2) + 4);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { if (i) ctx.lineTo(X(run[i].t), Y1(run[i].x)); else ctx.moveTo(X(0), Y1(0)); } ctx.stroke();
+      if (s.loops) { ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.beginPath();
+        for (var j = 1; j <= k; j++) { if (j > 1) ctx.lineTo(X(run[j].t), Y2(Math.max(0, run[j].w))); else ctx.moveTo(X(run[j].t), Y2(Math.max(0, run[j].w))); } ctx.stroke(); }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+      for (var q = 0; q <= k; q++) { var yv = Y2(Math.max(-0.1, Math.min(1.5, run[q].v))); if (q) ctx.lineTo(X(run[q].t), yv); else ctx.moveTo(X(0), yv); } ctx.stroke();
+      if (s.loops) { ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.fillText("thin: the wanted speed", gx + gw - 4, g2 + 12); }
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 4));
+      var conc = new T.MeshStandardMaterial({ color: th.dark ? 0x4a4f57 : 0x9a968e, roughness: 0.9 });
+      var wedge = new T.Mesh(new T.BoxGeometry(Math.hypot(1, 0.1), 1.2, 0.04), conc);   // the ramp: 1 m along, 10 cm up
+      wedge.rotation.y = -Math.atan(0.1); wedge.position.set(LP_X0 + OB_NOSE + 2, 0, 0.03); wedge.castShadow = wedge.receiveShadow = true; scene.add(wedge);
+      var deck = new T.Mesh(new T.BoxGeometry(2, 1.2, 0.1), conc); deck.position.set(LP_X0 + OB_NOSE + 3.5, 0, 0.05); deck.castShadow = deck.receiveShadow = true; scene.add(deck);
+      var line = new T.Mesh(new T.PlaneGeometry(0.03, 1.2), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(LP_X0 + 3 + OB_NOSE, 0, 0.102); scene.add(line);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var crate = new T.Mesh(new Rounded(1, 1, 1, 3, 0.06), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      crate.castShadow = true; rover.group.add(crate);
+      return { rover: rover, crate: crate };
+    },
+    update3d: function (h, s) {
+      var run = csRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.rover.group.position.set(LP_X0 + r.x, 0, csHeight(r.x)); h.rover.group.rotation.y = -Math.atan(csSlope(r.x));
+      h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
+      var size = 0.05 + s.load * 0.009;
+      h.crate.visible = s.load > 0; h.crate.scale.set(size * 1.2, size * 1.2, size); h.crate.position.set(-0.04, 0, 0.28 + size / 2);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
