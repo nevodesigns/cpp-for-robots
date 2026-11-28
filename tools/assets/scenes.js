@@ -1044,5 +1044,76 @@
     }
   };
 
+  // ---- lesson 3.3: a point seen in the robot frame, found in the world frame ----
+  var FR_ROBOT = [3.0, 2.5];
+  function frWorld(s) {
+    var h = s.heading * Math.PI / 180, c = Math.cos(h), sn = Math.sin(h);
+    return { h: h, x: FR_ROBOT[0] + c * s.ahead - sn * s.left, y: FR_ROBOT[1] + sn * s.ahead + c * s.left,
+             ax: FR_ROBOT[0] + c * s.ahead, ay: FR_ROBOT[1] + sn * s.ahead };
+  }
+  S.frames = {
+    title: "From the robot's view to the map",
+    aspect: 0.62,
+    camera3d: { position: [2.2, -3.4, 5.0], target: [3, 2.4, 0] },
+    controls: [
+      { key: "heading", label: "heading", min: -180, max: 180, step: 5, value: 90, unit: "deg" },
+      { key: "ahead", label: "seen ahead", min: 0, max: 2.2, step: 0.1, value: 1.5, unit: "m", digits: 1 },
+      { key: "left", label: "seen left", min: -2, max: 2, step: 0.1, value: 0.5, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var w = frWorld(s), r = rotateFmt(s);
+      return "robot at (" + FR_ROBOT.join(", ") + "), heading " + s.heading + "&deg; &nbsp; seen = (" + fmt(s.ahead) + ", " + fmt(s.left) + ") in the robot frame<br>" +
+        "rotate(seen, heading) = " + r + " &nbsp; robot + rotate(seen, heading) = <b>(" + fmt(w.x) + ", " + fmt(w.y) + ")</b> on the map";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y, p = frWorld(s), c = Math.cos(p.h), sn = Math.sin(p.h);
+      function arrow(x1, y1, x2, y2, col, wdt) {
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = wdt;
+        ctx.beginPath(); ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); ctx.stroke();
+        var a = Math.atan2(Y(y2) - Y(y1), X(x2) - X(x1));
+        ctx.beginPath(); ctx.moveTo(X(x2), Y(y2)); ctx.lineTo(X(x2) - Math.cos(a - 0.4) * 10, Y(y2) - Math.sin(a - 0.4) * 10);
+        ctx.lineTo(X(x2) - Math.cos(a + 0.4) * 10, Y(y2) - Math.sin(a + 0.4) * 10); ctx.fill();
+      }
+      // the robot's own axes: its x out of the front, its y to its left
+      arrow(FR_ROBOT[0], FR_ROBOT[1], FR_ROBOT[0] + c * 0.8, FR_ROBOT[1] + sn * 0.8, "#c2412d", 2);
+      arrow(FR_ROBOT[0], FR_ROBOT[1], FR_ROBOT[0] - sn * 0.8, FR_ROBOT[1] + c * 0.8, "#2f6fd0", 2);
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      ctx.fillStyle = "#c2412d"; ctx.fillText("robot x", X(FR_ROBOT[0] + c * 1.2 + sn * 0.25), Y(FR_ROBOT[1] + sn * 1.2 - c * 0.25) + 4);
+      ctx.fillStyle = "#2f6fd0"; ctx.fillText("robot y", X(FR_ROBOT[0] - sn * 1.25), Y(FR_ROBOT[1] + c * 1.25) + 4);
+      // the seen point, as "ahead" then "left"
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = th.dim; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(X(FR_ROBOT[0]), Y(FR_ROBOT[1])); ctx.lineTo(X(p.ax), Y(p.ay)); ctx.lineTo(X(p.x), Y(p.y)); ctx.stroke(); ctx.setLineDash([]);
+      arrow(FR_ROBOT[0], FR_ROBOT[1], p.x, p.y, th.accent, 3);
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), 7, 0, 7); ctx.fill();
+      ctx.fillStyle = th.ink; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText("(" + fmt(p.x) + ", " + fmt(p.y) + ")", X(p.x) + 10, Y(p.y) - 8);
+      drawRoverTop(ctx, X(FR_ROBOT[0]), Y(FR_ROBOT[1]), p.h, Math.max(9, R.u * 0.2), th);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      function mat(c) { return new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.6 }); }
+      var ax = floorBar(T, mat("#c2412d"), 0.04), ay = floorBar(T, mat("#2f6fd0"), 0.04);
+      var leg1 = floorBar(T, mat(th.dark ? "#9aa3ad" : "#6f6a61"), 0.025), leg2 = floorBar(T, mat(th.dark ? "#9aa3ad" : "#6f6a61"), 0.025);
+      var line = floorBar(T, mat(th.accent), 0.05);
+      [ax, ay, leg1, leg2, line].forEach(function (m) { scene.add(m); });
+      // a small post marks the obstacle the lidar saw
+      var post = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.5, 32), new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.55 }));
+      post.rotation.x = Math.PI / 2; post.castShadow = true; scene.add(post);
+      var rover = makeRover(T, th.accent); rover.group.position.set(FR_ROBOT[0], FR_ROBOT[1], 0); scene.add(rover.group);
+      return { rover: rover, ax: ax, ay: ay, leg1: leg1, leg2: leg2, line: line, post: post };
+    },
+    update3d: function (h, s) {
+      var p = frWorld(s), c = Math.cos(p.h), sn = Math.sin(p.h), rx = FR_ROBOT[0], ry = FR_ROBOT[1];
+      h.rover.group.rotation.z = p.h;
+      h.ax.setEnds(rx, ry, rx + c * 0.8, ry + sn * 0.8, 0.004); h.ay.setEnds(rx, ry, rx - sn * 0.8, ry + c * 0.8, 0.004);
+      h.leg1.setEnds(rx, ry, p.ax, p.ay, 0.003); h.leg2.setEnds(p.ax, p.ay, p.x, p.y, 0.003); h.line.setEnds(rx, ry, p.x, p.y, 0.005);
+      h.post.position.set(p.x, p.y, 0.25);
+    }
+  };
+  function rotateFmt(s) {
+    var h = s.heading * Math.PI / 180, c = Math.cos(h), sn = Math.sin(h);
+    return "(" + fmt(c * s.ahead - sn * s.left) + ", " + fmt(sn * s.ahead + c * s.left) + ")";
+  }
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

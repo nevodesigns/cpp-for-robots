@@ -150,3 +150,9 @@ Its demo, `ramp`, runs the lesson's `Motor::update` tick by tick with sliders fo
 Lesson 3.2 keeps lesson 3.1's promise that an object starts with its invariants true. It teaches constructors and the member initialiser list, why a class with a constructor has no default one (and default arguments when a default is wanted), refusing bad values with `throw std::invalid_argument` (catching is left to Part 5), an invariant kept by every member function in a `Heading` class that keeps its angle in (-180, 180], `static` member functions, `explicit`, and the order members are started in (`-Wreorder`). 2 runnable examples and 2 that must not compile, all checked (113 across the course). The quoted errors and warnings were taken from GCC.
 
 Its demo, `heading`, takes an angle from -720 to 720 degrees. The 2D view draws the angle given as a spiral, one loop per turn, with the stored angle as a needle; the 3D view turns the robot on a compass rose painted on the floor.
+
+## 28 November 2026: lesson 3.3, operators
+
+Lesson 3.3 keeps the promise of lessons 2.3 and 2.4 to teach `==` and `<<` for your own types. It teaches operators as functions with special names through a `Vec2`: `+`, `-` and `*` (and why both orders of `*` are separate functions), `operator<<` returning the stream so it chains, `+=` as a member returning `*this`, an exact `==` with a separate `near` for measured values, `<<` for an enum, the robot frame and the world frame with `rotate`, and when not to give a type an operator. 6 runnable examples, all checked (119 across the course).
+
+Its demo, `frames`, has sliders for the robot's heading and for a point the lidar sees, ahead and to the left. It draws the robot's own x and y axes, the point split into "ahead" and "left", and where `robot + rotate(seen, heading)` puts it on the map; in 3D an orange post marks the obstacle.
