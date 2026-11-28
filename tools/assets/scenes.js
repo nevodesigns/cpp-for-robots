@@ -2593,5 +2593,96 @@
     }
   };
 
+  // ---- a small car-like robot: the back axle at its origin, front wheels that steer ----
+  var CAR_L = 0.35, CAR_TRACK = 0.3, CAR_R = 0.06;
+  function makeCar(T, accent) {
+    var g = new T.Group(), Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+    var body = new T.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.35, roughness: 0.45 }), paint = new T.MeshStandardMaterial({ color: new T.Color(accent), roughness: 0.5 });
+    var rubber = new T.MeshStandardMaterial({ color: 0x141518, roughness: 0.92 }), hub = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.8, roughness: 0.3 });
+    var b = new T.Mesh(new Rounded(0.52, 0.26, 0.1, 4, 0.025), body); b.position.set(0.175, 0, 0.11); b.castShadow = b.receiveShadow = true; g.add(b);
+    var top = new T.Mesh(new Rounded(0.26, 0.22, 0.08, 3, 0.02), body); top.position.set(0.12, 0, 0.2); top.castShadow = true; g.add(top);
+    var nose = new T.Mesh(new Rounded(0.04, 0.24, 0.05, 3, 0.012), paint); nose.position.set(0.44, 0, 0.1); nose.castShadow = true; g.add(nose);
+    function wheel() { var w = new T.Group(), t = new T.Mesh(new T.CylinderGeometry(CAR_R, CAR_R, 0.045, 32), rubber); t.castShadow = true; w.add(t);
+      var h = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.047, 6), hub); w.add(h); return w; }
+    var wheels = [], pivots = [];
+    [[0, 1], [0, -1], [CAR_L, 1], [CAR_L, -1]].forEach(function (p, i) {
+      var spin = wheel(), holder = new T.Group(); holder.add(spin); holder.position.set(p[0], p[1] * (CAR_TRACK / 2 + 0.025), CAR_R); g.add(holder);
+      wheels.push(spin); if (i >= 2) pivots.push(holder);
+    });
+    return { group: g, wheels: wheels, pivots: pivots };   // pivots[0] is the front left, pivots[1] the front right
+  }
+  // the bicycle model's front wheel angle, shared between the two real wheels as Ackermann steering
+  function ackermann(steerRad) {
+    if (Math.abs(steerRad) < 1e-6) return [0, 0];
+    var R = CAR_L / Math.tan(steerRad), w = CAR_TRACK / 2;
+    return [Math.atan(CAR_L / (R - w)), Math.atan(CAR_L / (R + w))];   // left, right
+  }
+
+  // ---- lesson 8.2: the bicycle model driving its circle ----
+  var BC_START = [0, 0];
+  function bcRun(s) {
+    var d = s.steer * Math.PI / 180, x = BC_START[0], y = BC_START[1], h = 0, out = [{ x: x, y: y, h: h, dist: 0 }];
+    var R = Math.abs(d) < 1e-6 ? Infinity : CAR_L / Math.tan(d), len = isFinite(R) ? Math.min(2 * Math.PI * Math.abs(R), 8) : 4, n = 240;
+    for (var k = 1; k <= n; k++) { var ds = len / n; x += ds * Math.cos(h); y += ds * Math.sin(h); h += ds * Math.tan(d) / CAR_L; out.push({ x: x, y: y, h: h, dist: k * ds }); }
+    return { path: out, R: R, d: d };
+  }
+  S.bicycle = {
+    title: "A car-like robot's turning circle",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 6000; },
+    camera3d: { position: [-1.2, -2.6, 2.4], target: [0.4, 0.6, 0.1] },
+    zoom: [0.6, 14],
+    controls: [{ key: "steer", label: "steering angle", min: -35, max: 35, step: 1, value: 20, unit: "deg" }],
+    readout: function (s) {
+      var r = bcRun(s), a = ackermann(r.d);
+      return isFinite(r.R) ? "R = L / tan(&delta;) = 0.35 / tan(" + s.steer + "&deg;) = <b>" + Math.abs(r.R).toFixed(3) + " m</b>, centre of rotation to the " + (r.R > 0 ? "left" : "right") +
+        " &nbsp; Ackermann: left wheel " + (a[0] * 180 / Math.PI).toFixed(1) + "&deg;, right wheel " + (a[1] * 180 / Math.PI).toFixed(1) + "&deg;" : "steering straight: it drives a straight line, no turning circle";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var r = bcRun(s), k = Math.round(s.t * (r.path.length - 1)), p = r.path[k], ext = isFinite(r.R) ? Math.min(Math.abs(r.R), 4) : 2;
+      var u = Math.min(w, h) / (2 * ext + 1.4), ox = w / 2 - (isFinite(r.R) ? 0 : ext * u), oy = h / 2 + (isFinite(r.R) ? (r.R > 0 ? ext * u * 0.5 : -ext * u * 0.5) : 0);
+      if (!isFinite(r.R)) { ox = 40; oy = h / 2; u = (w - 80) / 4.5; }
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      if (isFinite(r.R)) {   // the circle, and its centre: the instantaneous centre of rotation
+        ctx.setLineDash([5, 5]); ctx.strokeStyle = th.dim; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(0), Y(r.R), Math.abs(r.R) * u, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(0), Y(r.R), 5, 0, 7); ctx.fill();
+        ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(0), Y(r.R)); ctx.lineTo(X(p.x), Y(p.y));
+        ctx.lineTo(X(p.x + Math.cos(p.h) * CAR_L), Y(p.y + Math.sin(p.h) * CAR_L)); ctx.closePath(); ctx.stroke();
+      }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 3; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { if (i === 0) ctx.moveTo(X(r.path[i].x), Y(r.path[i].y)); else ctx.lineTo(X(r.path[i].x), Y(r.path[i].y)); }
+      ctx.stroke();
+      // the car from above: body, and the front wheel turned by the steering angle
+      ctx.save(); ctx.translate(X(p.x), Y(p.y)); ctx.rotate(-p.h);
+      ctx.fillStyle = th.ink; ctx.fillRect(-0.08 * u, -0.13 * u, 0.52 * u, 0.26 * u);
+      ctx.save(); ctx.translate(CAR_L * u, 0); ctx.rotate(-r.d); ctx.fillStyle = th.accent; ctx.fillRect(-0.06 * u, -0.025 * u, 0.12 * u, 0.05 * u); ctx.restore();
+      ctx.fillStyle = th.dim; ctx.fillRect(-0.06 * u, -0.025 * u, 0.12 * u, 0.05 * u);
+      ctx.restore();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText("orange: the centre of rotation, and lines to both axles", 10, 16);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.001; scene.add(floor);
+      var grid = new T.GridHelper(20, 40, th.dark ? 0x59606a : 0xb7b2a6, th.dark ? 0x3a4049 : 0xd3cfc6); grid.rotation.x = Math.PI / 2; grid.position.z = 0.0005; scene.add(grid);
+      var ring = new T.Mesh(new T.RingGeometry(0.99, 1.0, 128), decal(new T.MeshBasicMaterial({ color: th.dark ? 0x9aa3ad : 0x6f6a61 }), 2)); scene.add(ring);
+      var centre = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.3, 16), new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 })); centre.rotation.x = Math.PI / 2; scene.add(centre);
+      var trail = []; for (var i = 0; i < 60; i++) { var t = floorBar(T, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.6 }), 0.03); scene.add(t); trail.push(t); }
+      var car = makeCar(T, th.accent); scene.add(car.group);
+      return { car: car, ring: ring, centre: centre, trail: trail };
+    },
+    update3d: function (h, s) {
+      var r = bcRun(s), k = Math.round(s.t * (r.path.length - 1)), p = r.path[k], n = h.trail.length, per = (r.path.length - 1) / n, a = ackermann(r.d);
+      h.car.group.position.set(p.x, p.y, 0); h.car.group.rotation.z = p.h;
+      h.car.pivots[0].rotation.z = a[0]; h.car.pivots[1].rotation.z = a[1];
+      h.car.wheels.forEach(function (w) { w.rotation.y = p.dist / CAR_R; });
+      var finite = isFinite(r.R); h.ring.visible = finite; h.centre.visible = finite;
+      if (finite) { h.ring.scale.set(Math.abs(r.R), Math.abs(r.R), 1); h.ring.position.set(0, r.R, 0.003); h.centre.position.set(0, r.R, 0.15); }
+      for (var i = 0; i < n; i++) { var a0 = Math.round(i * per), b0 = Math.min(k, Math.round((i + 1) * per));
+        if (a0 < k) h.trail[i].setEnds(r.path[a0].x, r.path[a0].y, r.path[b0].x, r.path[b0].y, 0.004); else h.trail[i].visible = false; }
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

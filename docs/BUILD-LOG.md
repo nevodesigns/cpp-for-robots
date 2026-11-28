@@ -367,3 +367,11 @@ Part 8 starts. Lesson 8.1 teaches metres per tick, the distance and turn of a di
 Its demo, `odometry`, drives the robot perfectly round a 2 m square twice while its odometry reads the same ticks with a track width and a wheel radius that are slightly wrong (sliders, in per cent). The true path and the odometry's path are drawn together, with a see-through robot where the odometry believes it is, and the readout gives the error in centimetres and degrees.
 
 Caught by the checker: the spin-on-the-spot example's heading was first written as 100 degrees; 1400 ticks of difference over the 0.43 m track is almost exactly 1 radian, 57.2 degrees, and the text now says so.
+
+## 29 November 2026: lesson 8.2, car-like robots: the bicycle model
+
+Lesson 8.2 teaches what a car-like robot cannot do (non-holonomic constraints), the bicycle model's three equations at the back axle, the turning radius `L / tan δ` and the instantaneous centre of rotation, a simulation that drives a full circle and comes back within half a millimetre, the tightest turn and why a three-point turn is sometimes needed, and Ackermann steering. 1 runnable example, all checked (206 across the course).
+
+New in the demos: `makeCar`, a small car-like robot whose origin is its back axle, with front wheels on pivots, and `ackermann()`, which splits the bicycle model's angle into the two front wheels' angles. Its demo, `bicycle`, sets the steering and drives the circle: in 3D the car with its front wheels turned, the circle and a post at its centre; in 2D the path, the circle, the centre of rotation and the lines from it to both axles.
+
+Caught by the checker: the recorded output differed in the last digits from the real run, and the Ackermann angles in the text and a task (23.7 and 16.9, then 50 and 27) were hand-worked wrongly; computed, they are 23.3 and 17.5, and 45.0 and 28.3.
