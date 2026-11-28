@@ -912,5 +912,72 @@
     }
   };
 
+  // ---- lesson 3.1: a Motor class that ramps towards its target, as its update() does ----
+  var RP_DT = 0.1, RP_TICKS = 25, RP_X0 = 2.5;
+  function rampRun(s) {   // the same arithmetic as the lesson's Motor::update, tick by tick
+    var speed = 0, x = RP_X0, out = [{ t: 0, v: 0, x: x }], tgt = Math.max(-1, Math.min(1, s.target));
+    for (var k = 1; k <= RP_TICKS; k++) {
+      var step = tgt - speed, mx = s.accel * RP_DT;
+      if (step > mx) step = mx; if (step < -mx) step = -mx;
+      speed += step; x += speed * RP_DT;
+      out.push({ t: k * RP_DT, v: speed, x: x });
+    }
+    return out;
+  }
+  function rampAt(run, t) { return run[Math.min(RP_TICKS, Math.floor(t * RP_TICKS + 1e-9))]; }
+  S.ramp = {
+    title: "A motor that ramps to its target",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 2500; },
+    camera3d: { position: [1.4, -3.0, 1.6], target: [2.6, 0, 0.15] },
+    follow: function (h) { return [h.rover.group.position.x, 0, 0.15]; },
+    controls: [
+      { key: "target", label: "set_target", min: -1, max: 1, step: 0.1, value: 1, unit: "m/s", digits: 1 },
+      { key: "accel", label: "max_accel_", min: 0.5, max: 4, step: 0.5, value: 2, unit: "m/s²", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = rampRun(s), now = rampAt(run, s.t), reach = null;
+      for (var k = 0; k < run.length; k++) if (Math.abs(run[k].v - s.target) < 1e-9) { reach = run[k].t; break; }
+      return "t = " + now.t.toFixed(1) + " s &nbsp; speed() = <b>" + (+now.v.toFixed(3)) + " m/s</b> &nbsp; each update(0.1) may change it by at most " +
+        (+(s.accel * RP_DT).toFixed(2)) + " m/s" + (reach !== null ? " &nbsp; reaches the target after " + reach.toFixed(1) + " s" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = rampRun(s), now = rampAt(run, s.t), k = Math.round(now.t / RP_DT);
+      // the graph: speed against time
+      var gx = 60, gy = 16, gw = w - gx - 20, gh = h * 0.55;
+      function GX(t) { return gx + t / (RP_TICKS * RP_DT) * gw; } function GY(v) { return gy + gh / 2 - v / 1.1 * gh / 2; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.beginPath(); ctx.moveTo(gx, GY(0)); ctx.lineTo(gx + gw, GY(0)); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [-1, 0, 1].forEach(function (v) { ctx.fillText(v + " m/s", gx - 6, GY(v) + 4); });
+      ctx.textAlign = "center"; [0, 0.5, 1, 1.5, 2, 2.5].forEach(function (t) { ctx.fillText(t + " s", GX(t), gy + gh + 14); });
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(gx, GY(s.target)); ctx.lineTo(gx + gw, GY(s.target)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText("target", gx + 6, GY(s.target) + (s.target >= 0 ? -6 : 14));
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(GX(0), GY(0));
+      for (var i = 1; i <= k; i++) { ctx.lineTo(GX(run[i].t), GY(run[i - 1].v)); ctx.lineTo(GX(run[i].t), GY(run[i].v)); }
+      ctx.stroke();
+      ctx.fillStyle = th.accent; for (var j = 1; j <= k; j++) { ctx.beginPath(); ctx.arc(GX(run[j].t), GY(run[j].v), 2.5, 0, 7); ctx.fill(); }
+      // the track below, and the robot on it
+      var ty = h - 26, pad = 30, u = (w - 2 * pad) / 5;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, ty); ctx.lineTo(pad + 5 * u, ty); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.textAlign = "center";
+      for (var m = 0; m <= 5; m++) { ctx.fillRect(pad + m * u - 1, ty, 2, 6); ctx.fillText(m + " m", pad + m * u, ty + 18); }
+      var bw = 0.56 * u, bh = bw * 0.36, wr = bw * 0.15, cx = pad + now.x * u;
+      ctx.fillStyle = th.ink; ctx.fillRect(cx - bw / 2, ty - wr * 2 - bh, bw, bh);
+      [cx - bw * 0.3, cx + bw * 0.3].forEach(function (c) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(c, ty - wr, wr, 0, 7); ctx.fill(); });
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 5));
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { rover: rover };
+    },
+    update3d: function (h, s) {
+      var now = rampAt(rampRun(s), s.t);
+      h.rover.group.position.x = now.x;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = (now.x - RP_X0) / h.rover.radius; });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

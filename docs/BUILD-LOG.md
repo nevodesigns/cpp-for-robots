@@ -138,3 +138,9 @@ New in the tools, so examples in several files are checked like any other: a fen
 Lesson 2.7 teaches a first `CMakeLists.txt` (`cmake_minimum_required`, `project`, the C++ standard, `add_executable`, warnings), configuring and building in a separate build folder, what CMake rebuilds after a change and why, libraries with `add_library` and `target_link_libraries` (two programs sharing one), `PRIVATE` and `PUBLIC`, the forgotten-source-file link error, Debug and Release builds, and how this maps onto ROS 2 packages. Its three builds are checked by running cmake for real (105 checks across the course; the checker now takes about a minute and a half, mostly cmake). The rebuild output quoted in the lesson was taken from a real rebuild after touching `main.cpp`.
 
 Part 2 (7 lessons) is complete. Next is Part 3, Classes.
+
+## 28 November 2026: lesson 3.1, classes and objects
+
+Part 3 starts. Lesson 3.1 teaches classes through a `Motor`: why a struct cannot protect a speed limit, member functions, `public` and `private` (and the "is private within this context" error), objects each with their own data, encapsulation, `const` member functions (and the "discards qualifiers" error), a motor that ramps towards its target with an acceleration limit, struct against class and the word invariant, and member functions defined in a source file with `Motor::` (built with the multi-file checker). 3 runnable examples, 1 that must not compile and 1 build, all checked (109 across the course).
+
+Its demo, `ramp`, runs the lesson's `Motor::update` tick by tick with sliders for the target and the acceleration limit. The 2D view is a graph of speed against time, with the target dashed, above a track with the robot; the 3D view drives the robot along the track at that speed, with the camera following it.
