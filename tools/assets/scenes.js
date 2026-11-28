@@ -1730,5 +1730,64 @@
     }
   };
 
+  // ---- lesson 5.5: sleep_for drifts, sleep_until keeps the rhythm ----
+  // Both loops move their robot 0.5 m/s x 0.01 s = 5 mm per tick, as the code believes dt is 10 ms.
+  var RT_T = 6, RT_STEP = 0.005, RT_X0 = 0.5;
+  function rtPeriods(s) { return { a: 10 + s.work, b: Math.max(10, s.work) }; }   // milliseconds
+  function rtTicks(ms, t) { return Math.floor(t * 1000 / ms + 1e-9); }
+  S.rate = {
+    title: "sleep_for or sleep_until?",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return RT_T * 1000; },
+    camera3d: { position: [0.6, -3.6, 2.4], target: [2.0, 0, 0.1] },
+    controls: [{ key: "work", label: "work per tick", min: 0, max: 15, step: 1, value: 3, unit: "ms" }],
+    readout: function (s) {
+      var p = rtPeriods(s), t = s.t * RT_T, ta = rtTicks(p.a, t), tb = rtTicks(p.b, t);
+      return "t = " + t.toFixed(1) + " s &nbsp; sleep_for: " + (1000 / p.a).toFixed(1) + " ticks/s, " + ta + " ticks, " + (ta * RT_STEP).toFixed(2) + " m" +
+        " &nbsp; | &nbsp; sleep_until: <b>" + (1000 / p.b).toFixed(1) + " ticks/s</b>, " + tb + " ticks, <b>" + (tb * RT_STEP).toFixed(2) + " m</b>" +
+        (s.work > 10 ? " &nbsp; <span class=\"over\">(the work takes longer than the period: every tick overruns)</span>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var p = rtPeriods(s), t = s.t * RT_T, pad = 30, tw = w - 2 * pad;
+      // the first 100 ms of each loop: when each tick starts, and its work
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillStyle = th.dim; ctx.textAlign = "left";
+      ctx.fillText("the first 100 ms of each loop: a box is one tick's work", pad, 16);
+      [["sleep_for", p.a, 34, "#c2412d"], ["sleep_until", p.b, 74, th.accent]].forEach(function (L) {
+        ctx.fillStyle = th.ink; ctx.fillText(L[0], pad, L[2] - 4);
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad, L[2] + 16); ctx.lineTo(pad + tw, L[2] + 16); ctx.stroke();
+        for (var ms = 0; ms < 100; ms += L[1]) {
+          var x = pad + ms / 100 * tw; ctx.fillStyle = L[3]; ctx.fillRect(x, L[2] + 2, Math.max(2, s.work / 100 * tw), 12);
+          ctx.fillRect(x, L[2], 2, 18);
+        }
+      });
+      ctx.fillStyle = th.dim; ctx.textAlign = "center";
+      for (var m = 0; m <= 100; m += 10) ctx.fillText(m, pad + m / 100 * tw, 112);
+      // the two robots on their lanes
+      var u = tw / 4, base = h - 20;
+      [["sleep_for", rtTicks(p.a, t), base - 46, "#c2412d"], ["sleep_until", rtTicks(p.b, t), base, th.accent]].forEach(function (L) {
+        ctx.strokeStyle = th.line; ctx.beginPath(); ctx.moveTo(pad, L[2]); ctx.lineTo(pad + tw, L[2]); ctx.stroke();
+        var x = pad + (RT_X0 + L[1] * RT_STEP) * u, bw = 0.56 * u, bh = 14;
+        ctx.fillStyle = L[3]; ctx.fillRect(x - bw / 2, L[2] - bh - 6, bw, bh);
+        ctx.fillStyle = th.ink; ctx.textAlign = "left"; ctx.fillText((L[1] * RT_STEP).toFixed(2) + " m", x + bw / 2 + 6, L[2] - 8);
+      });
+      ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.fillText("where each robot has got to", pad, base - 74);
+    },
+    setup3d: function (T, scene, th) {
+      var a = makeTrack(T, th, 4); a.position.y = 0.7; scene.add(a);
+      var b = makeTrack(T, th, 4, true); b.position.y = -0.7; scene.add(b);
+      var ra = makeRover(T, th.accent), rb = makeRover(T, th.accent);
+      ra.group.position.y = 0.7; rb.group.position.y = -0.7; scene.add(ra.group); scene.add(rb.group);
+      var sa = mdSign(T, "sleep_for", th), sb = mdSign(T, "sleep_until", th); scene.add(sa); scene.add(sb);
+      return { ra: ra, rb: rb, sa: sa, sb: sb };
+    },
+    update3d: function (h, s) {
+      var p = rtPeriods(s), t = s.t * RT_T, xa = RT_X0 + rtTicks(p.a, t) * RT_STEP, xb = RT_X0 + rtTicks(p.b, t) * RT_STEP;
+      h.ra.group.position.x = xa; h.rb.group.position.x = xb;
+      h.ra.wheels.forEach(function (w) { w.rotation.y = xa / h.ra.radius; }); h.rb.wheels.forEach(function (w) { w.rotation.y = xb / h.rb.radius; });
+      h.sa.position.set(xa, 0.7, 0.75); h.sb.position.set(xb, -0.7, 0.75);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
