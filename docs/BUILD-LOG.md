@@ -313,3 +313,9 @@ Parts 1 to 6, 41 lessons, are complete. Next: plan the robotics parts in detail.
 ## 29 November 2026: the robotics parts planned
 
 Parts 7 to 15, 53 lessons, planned in detail in `PLAN.md` and added to `course/course.json`, so the site lists them as coming: 7 the maths of moving things, 8 kinematics, 9 control, 10 sensors and filtering, 11 knowing where you are, 12 planning a path, 13 robot software for real (ROS 2, Gazebo, safety, cross-compiling, an autonomous rover project), 14 robot arms, 15 legs and learning. They follow the robotics phases of robotics-cpp-from-scratch in this course's teaching style. Lessons needing tools the checker does not have (ROS 2, Gazebo, a cross-compiler) will show commands and output as text and say so. The home page's separate "then robotics" list is now empty and hidden, since the parts themselves are listed. The course is 94 lessons in all, 41 written.
+
+## 29 November 2026: lesson 7.1, points, vectors and frames
+
+Part 7 starts, the first robotics part. Lesson 7.1 teaches points against vectors (which operations make sense), length, unit vectors and `normalised` (safe for a zero vector), the facing direction from a heading, the dot product as "ahead or behind" and as a projection, the 2D cross product as "left or right", the signed turn angle `std::atan2(cross, dot)` (and why not `acos`), and the cross-track error and progress along a path. 2 runnable examples, all checked (194 across the course).
+
+Its demo, `vectors`, has sliders for the robot's heading and a goal's position. The 2D view draws the vector to the goal, the dot product as the distance along the facing direction, the cross product as the distance to the side, and the turn as an arc; the 3D view puts a traffic cone at the goal with the same lines on the floor.

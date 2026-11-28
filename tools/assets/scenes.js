@@ -2170,5 +2170,69 @@
     }
   };
 
+  // ---- lesson 7.1: the dot and cross products, as "ahead?" and "left or right?" ----
+  var VC_ROBOT = [2.0, 2.0];
+  function vcMaths(s) {
+    var h = s.heading * Math.PI / 180, fx = Math.cos(h), fy = Math.sin(h), dx = s.gx - VC_ROBOT[0], dy = s.gy - VC_ROBOT[1];
+    var dot = fx * dx + fy * dy, cross = fx * dy - fy * dx;
+    return { h: h, fx: fx, fy: fy, dx: dx, dy: dy, dot: dot, cross: cross, turn: Math.atan2(cross, dot),
+             px: VC_ROBOT[0] + fx * dot, py: VC_ROBOT[1] + fy * dot };   // the foot of the projection
+  }
+  S.vectors = {
+    title: "Ahead or behind, left or right",
+    aspect: 0.62,
+    camera3d: { position: [2.2, -3.6, 5.0], target: [3, 2.3, 0] },
+    controls: [
+      { key: "heading", label: "robot heading", min: -180, max: 180, step: 5, value: 0, unit: "deg" },
+      { key: "gx", label: "goal x", min: 0.3, max: 5.7, step: 0.1, value: 4, unit: "m", digits: 1 },
+      { key: "gy", label: "goal y", min: 0.3, max: 4.7, step: 0.1, value: 3.5, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var m = vcMaths(s);
+      return "dot(facing, to_goal) = <b>" + m.dot.toFixed(2) + "</b> (" + (m.dot > 0 ? "ahead" : "behind") + ") &nbsp; cross(facing, to_goal) = <b>" +
+        m.cross.toFixed(2) + "</b> (" + (m.cross > 0 ? "left" : m.cross < 0 ? "right" : "straight") + ") &nbsp; atan2(cross, dot) = <b>" + (m.turn * 180 / Math.PI).toFixed(1) + "&deg;</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = drawRoom(ctx, w, h, th), X = R.X, Y = R.Y, m = vcMaths(s), rx = VC_ROBOT[0], ry = VC_ROBOT[1];
+      // the facing line, long, faint
+      ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(ROOM_H), ROOM_W * R.u, ROOM_H * R.u); ctx.clip();
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(rx - m.fx * 8), Y(ry - m.fy * 8)); ctx.lineTo(X(rx + m.fx * 8), Y(ry + m.fy * 8)); ctx.stroke();
+      ctx.restore();
+      // the projection along it, and the side part at right angles
+      ctx.strokeStyle = "#c98a12"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(rx), Y(ry)); ctx.lineTo(X(m.px), Y(m.py)); ctx.stroke();
+      ctx.strokeStyle = "#2f6fd0"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(m.px), Y(m.py)); ctx.lineTo(X(s.gx), Y(s.gy)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(rx), Y(ry)); ctx.lineTo(X(s.gx), Y(s.gy)); ctx.stroke();
+      // the turn, as an arc
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      ctx.arc(X(rx), Y(ry), R.u * 0.6, -m.h, -(m.h + m.turn), m.turn > 0); ctx.stroke();
+      ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(s.gx), Y(s.gy), 7, 0, 7); ctx.fill();
+      drawRoverTop(ctx, X(rx), Y(ry), m.h, Math.max(9, R.u * 0.2), th);
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      var lx = X(ROOM_W) + 12, ly = Y(ROOM_H) + 12;
+      ctx.fillStyle = "#c98a12"; ctx.fillText("dot:", lx, ly); ctx.fillText("how far ahead", lx, ly + 15);
+      ctx.fillStyle = "#2f6fd0"; ctx.fillText("cross:", lx, ly + 40); ctx.fillText("how far to", lx, ly + 55); ctx.fillText("the side", lx, ly + 70);
+      ctx.fillStyle = th.accent; ctx.fillText("the turn", lx, ly + 95);
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      function m(c) { return new T.MeshStandardMaterial({ color: new T.Color(c), roughness: 0.6 }); }
+      var proj = floorBar(T, m("#c98a12"), 0.06), side = floorBar(T, m("#2f6fd0"), 0.03), line = floorBar(T, m(th.dark ? "#e8eaed" : "#17191c"), 0.03);
+      [proj, side, line].forEach(function (b) { scene.add(b); });
+      var cone = new T.Group(), cm = new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.6 }), wm = new T.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.6 });
+      var base = new T.Mesh(new T.BoxGeometry(0.2, 0.2, 0.02), cm); base.position.z = 0.01; cone.add(base);
+      var c = new T.Mesh(new T.ConeGeometry(0.07, 0.3, 24), cm); c.rotation.x = Math.PI / 2; c.position.z = 0.17; cone.add(c);
+      var band = new T.Mesh(new T.CylinderGeometry(0.043, 0.052, 0.05, 24), wm); band.rotation.x = Math.PI / 2; band.position.z = 0.19; cone.add(band);
+      cone.traverse(function (o) { o.castShadow = true; }); scene.add(cone);
+      var rover = makeRover(T, th.accent); rover.group.position.set(VC_ROBOT[0], VC_ROBOT[1], 0); scene.add(rover.group);
+      return { proj: proj, side: side, line: line, cone: cone, rover: rover };
+    },
+    update3d: function (h, s) {
+      var m = vcMaths(s), rx = VC_ROBOT[0], ry = VC_ROBOT[1];
+      h.rover.group.rotation.z = m.h;
+      h.proj.setEnds(rx, ry, m.px, m.py, 0.004); h.side.setEnds(m.px, m.py, s.gx, s.gy, 0.004); h.line.setEnds(rx, ry, s.gx, s.gy, 0.003);
+      h.cone.position.set(s.gx, s.gy, 0);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
