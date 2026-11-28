@@ -52,3 +52,13 @@ The owner left the timing to us, and the site went live once Part 1 had five les
 Lesson 1.6 teaches `std::cin >>`, several values on a line, how the input queue is read (each `>>` stops at the first character that does not fit, and leaves it), `std::string` and `std::getline`, the empty line after mixing `>>` with `std::getline` and the `std::ws` fix, and what a failed read does (stores 0, and every later read does nothing). Lesson 1.7 will come back to the failed read once the reader can make decisions. 7 runnable examples, all checked (34 across the course). It has no 2D/3D demo: a picture of a queue of characters would be 3D for its own sake, so the queue is drawn as text.
 
 New in the tools: an ```` ```input ```` block between an example and its output is what the user types. The checker feeds it to the program; the page shows it as an editable "Typed in" box under the code, and the Run button sends it to the compiler service as the program's input.
+
+## 28 November 2026: lesson 1.7, decisions
+
+Lesson 1.7 teaches `if`, `else`, the six comparisons, `else if` chains (the first true condition wins, so the most urgent case goes first), `&&`, `||` and `!` with short-circuit evaluation, the `=` against `==` mistake (shown running, with GCC's warning), comparing `double`s against a tolerance, `switch` with fall-through and `default`, scope, and, coming back to lesson 1.6, noticing a failed read and asking once more with `std::cin.clear()` and `std::cin.ignore()`. Asking until the answer is good waits for loops in 1.8. 9 runnable examples and one that must not compile, all checked (43 across the course).
+
+Its demo, `obstacle`, is the stop, slow or drive chain itself: the robot on the track facing a wall, the stop zone (0.5 m) and slow zone (1.5 m) painted on the floor, and a slider for the distance. The sensor's beam takes the colour of the branch that runs, and the readout prints the chain with that branch in bold.
+
+Fixed on the way: a table cell could not hold a `|`, so `||` broke the table of logical operators. Cells now accept `\|`.
+
+The owner approved installing text-to-cad. Only its `cad` command was installed, with `uv tool install cad` (0.11.19), and its telemetry was turned off with `cad telemetry off`. Its plugins for agent apps were not installed, since the course only needs the command.

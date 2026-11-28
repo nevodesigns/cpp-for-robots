@@ -228,7 +228,8 @@ def render(md, page):
             continue
         if s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|[\s:|-]+\|\s*$", lines[i + 1]):
             flush()
-            cells = lambda r: [c.strip() for c in r.strip().strip("|").split("|")]
+            # a cell may hold \| for a literal bar, such as the || operator
+            cells = lambda r: [c.strip().replace("\x00", "|") for c in r.replace("\\|", "\x00").strip().strip("|").split("|")]
             rows = ["<tr>" + "".join("<th>%s</th>" % inline(c) for c in cells(ln)) + "</tr>"]
             i += 2
             while i < len(lines) and lines[i].strip().startswith("|"):

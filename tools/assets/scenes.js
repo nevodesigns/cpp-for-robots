@@ -290,5 +290,78 @@
     }
   };
 
+  // ---- lesson 1.7: stop, slow down or drive, chosen by an if / else if / else chain ----
+  // The wall's face is at x = 5 m; the slider is the distance from the robot's front bumper to it.
+  var OB_STOP = 0.5, OB_SLOW = 1.5, OB_WALL = 5.0, OB_NOSE = 0.31;
+  var OB_COL = { stop: "#c2412d", slow: "#c98a12" };
+  function obBranch(d) { return d < OB_STOP ? 0 : d < OB_SLOW ? 1 : 2; }
+  S.obstacle = {
+    title: "Stop, slow down, or drive",
+    aspect: 0.46,
+    camera3d: { position: [2.0, -3.3, 1.7], target: [3.5, 0, 0.25] },
+    controls: [{ key: "distance", label: "distance to the wall", min: 0.05, max: 3.5, step: 0.05, value: 1.2, unit: "m", digits: 2 }],
+    readout: function (s) {
+      var b = obBranch(s.distance), lines = [
+        "if (obstacle_m &lt; stop_m) { Stop }",
+        "else if (obstacle_m &lt; slow_m) { Slow down }",
+        "else { Drive at full speed }"];
+      return "obstacle_m = " + s.distance.toFixed(2) + ", stop_m = 0.5, slow_m = 1.5<br>" + lines.map(function (l, i) {
+        return i === b ? "<b>" + l + " &larr; runs</b>" : "<span style=\"opacity:.55\">" + l + "</span>";
+      }).join("<br>");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var pad = 30, u = (w - 2 * pad) / 4.6, x0 = pad - 0.6 * u, y = h * 0.7;
+      function X(x) { return x0 + x * u; }
+      // the stop and slow zones on the floor, then the wall
+      ctx.globalAlpha = 0.22; ctx.fillStyle = OB_COL.slow; ctx.fillRect(X(OB_WALL - OB_SLOW), y - 6, OB_SLOW * u - OB_STOP * u, 6);
+      ctx.fillStyle = OB_COL.stop; ctx.fillRect(X(OB_WALL - OB_STOP), y - 6, OB_STOP * u, 6); ctx.globalAlpha = 1;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(X(OB_WALL), y); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.fillRect(X(OB_WALL), y - h * 0.55, 14, h * 0.55);
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      ctx.fillStyle = OB_COL.stop; ctx.fillText("stop", X(OB_WALL - OB_STOP / 2), y + 16);
+      ctx.fillStyle = OB_COL.slow; ctx.fillText("slow", X(OB_WALL - (OB_SLOW + OB_STOP) / 2), y + 16);
+      ctx.fillStyle = th.dim; ctx.fillText("drive", X(OB_WALL - OB_SLOW - 0.8), y + 16);
+      // the robot, its front bumper the slider's distance from the wall
+      var nose = X(OB_WALL - s.distance), bw = 0.56 * u, bh = bw * 0.4, wr = bw * 0.17, bx = nose - bw;
+      ctx.fillStyle = th.ink; ctx.fillRect(bx, y - wr * 2 - bh, bw, bh);
+      [bx + bw * 0.2, bx + bw * 0.8].forEach(function (cx) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(cx, y - wr, wr, 0, 7); ctx.fill(); });
+      var b = obBranch(s.distance), col = b === 0 ? OB_COL.stop : b === 1 ? OB_COL.slow : th.accent;
+      var by = y - wr * 2 - bh - 8;   // the sensor's beam, coloured by the branch taken
+      ctx.fillStyle = col; ctx.fillRect(nose - bw * 0.35, by - 4, 10, 8);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(nose - bw * 0.35 + 10, by); ctx.lineTo(X(OB_WALL), by); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.ink; ctx.font = "12px ui-monospace, Menlo, monospace";
+      ctx.fillText(s.distance.toFixed(2) + " m", (nose + X(OB_WALL)) / 2, by - 8);
+      ctx.font = "600 15px system-ui, sans-serif"; ctx.fillStyle = col; ctx.textAlign = "left";
+      ctx.fillText(["Stop", "Slow down", "Drive at full speed"][b], pad, 24);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 5));
+      function zone(len, colour) {
+        var m = new T.Mesh(new T.PlaneGeometry(len, 1.3), new T.MeshStandardMaterial({ color: new T.Color(colour), transparent: true, opacity: 0.32, roughness: 0.9 }));
+        m.receiveShadow = true; return m;
+      }
+      var zStop = zone(OB_STOP, OB_COL.stop); zStop.position.set(OB_WALL - OB_STOP / 2, 0, 0.0015); scene.add(zStop);
+      var zSlow = zone(OB_SLOW - OB_STOP, OB_COL.slow); zSlow.position.set(OB_WALL - (OB_SLOW + OB_STOP) / 2, 0, 0.0015); scene.add(zSlow);
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(OB_WALL + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var beamMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6, transparent: true, opacity: 0.75 });
+      var beam = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 1, 8), beamMat);
+      beam.rotation.z = Math.PI / 2; scene.add(beam);
+      var rover = makeRover(T, th.accent);
+      scene.add(rover.group);
+      return { rover: rover, beam: beam, mat: beamMat, accent: th.accent };
+    },
+    update3d: function (h, s, T) {
+      var x = OB_WALL - s.distance - OB_NOSE;
+      h.rover.group.position.x = x;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = x / h.rover.radius; });   // as if it had rolled there
+      var from = x + 0.08 + 0.06, len = Math.max(0.001, OB_WALL - from);
+      h.beam.scale.y = len; h.beam.position.set(from + len / 2, 0, 0.32);
+      var b = obBranch(s.distance), c = new T.Color(b === 0 ? OB_COL.stop : b === 1 ? OB_COL.slow : h.accent);
+      h.mat.color.copy(c); h.mat.emissive.copy(c);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
