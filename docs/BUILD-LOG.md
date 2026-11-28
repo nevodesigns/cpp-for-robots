@@ -42,3 +42,13 @@ Lesson 1.5 teaches the five operators, the order C++ applies them in, keeping th
 Its demo, `dock`, is a 6 m by 5 m room with the dock fixed at (4, 4.5) and sliders for the robot's x and y. The 2D view is a plan of the room with dx and dy drawn dashed and the straight line in the accent colour; the 3D view is the same room with low walls, a charging dock with a lit panel, and the rover turned to face the dock by `atan2(dy, dx)`. The readout writes the sum out in C++.
 
 Mistakes on the way: the recorded output of the radians example first said `cos(90 degrees)` prints `6.12323e-17`, which is what a full-precision pi gives. The lesson writes pi with 15 digits, which gives `1.61554e-15`, and the checker caught it. The output and its explanation were corrected.
+
+## 28 November 2026: the site goes live
+
+The owner left the timing to us, and the site went live once Part 1 had five lessons: https://nevodesigns.github.io/cpp-for-robots/. The repository was made public, since GitHub Pages on a free account needs a public repository, after checking that no tracked file holds anything private. `.github/workflows/pages.yml` runs on every push to `main`: it compiles and checks every example, builds the site, and publishes it. A lesson with wrong output stops the deploy.
+
+## 28 November 2026: lesson 1.6, reading input
+
+Lesson 1.6 teaches `std::cin >>`, several values on a line, how the input queue is read (each `>>` stops at the first character that does not fit, and leaves it), `std::string` and `std::getline`, the empty line after mixing `>>` with `std::getline` and the `std::ws` fix, and what a failed read does (stores 0, and every later read does nothing). Lesson 1.7 will come back to the failed read once the reader can make decisions. 7 runnable examples, all checked (34 across the course). It has no 2D/3D demo: a picture of a queue of characters would be 3D for its own sake, so the queue is drawn as text.
+
+New in the tools: an ```` ```input ```` block between an example and its output is what the user types. The checker feeds it to the program; the page shows it as an editable "Typed in" box under the code, and the Run button sends it to the compiler service as the program's input.

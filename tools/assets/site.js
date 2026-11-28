@@ -39,7 +39,7 @@
       live.hidden = false; live.className = "live"; live.innerHTML = '<span class="lab">Compiling and running</span>';
       var body = {
         source: code.innerText,
-        options: { userArguments: "-std=c++17 -O1 -Wall -pedantic-errors", executeParameters: { args: [], stdin: box.getAttribute("data-stdin") || "" },
+        options: { userArguments: "-std=c++17 -O1 -Wall -pedantic-errors", executeParameters: { args: [], stdin: (function () { var t = box.querySelector(".stdin textarea"); return t ? t.value + "\n" : ""; })() },
           compilerOptions: { executorRequest: true }, filters: { execute: true }, tools: [], libraries: [] },
         lang: "c++", allowStoreCodeDebug: false
       };

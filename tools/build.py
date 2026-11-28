@@ -10,6 +10,7 @@ A lesson is course/<part>/<lesson>.md: a header of `key: value` lines, a line
 `---`, then Markdown, with these blocks for what a lesson needs:
 
     ```cpp run           an example with a Run button; the block after it,
+    ```input             (optional) what is typed in while it runs, fed to it
     ```output            fenced as output, is what it printed when written
 
     ::: check            questions before or after the lesson
@@ -154,6 +155,13 @@ def render(md, page):
                 i += 1
             i += 1
             text = "\n".join(code)
+            if lang == "input" and out and out[-1].startswith('<div class="runnable"'):
+                # what the reader types into the example: shown, editable, and sent with Run
+                rows = max(1, text.count("\n") + 1)
+                out[-1] = out[-1].replace('<div class="live" hidden>',
+                    '<div class="stdin"><div class="olabel">Typed in (change it, then press Run)</div>'
+                    '<textarea rows="%d" spellcheck="false">%s</textarea></div><div class="live" hidden>' % (rows, esc(text)), 1)
+                continue
             if lang == "output":
                 out.append('<div class="output"><div class="olabel">Output</div><pre>%s</pre></div>' % esc(text))
                 continue

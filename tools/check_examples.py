@@ -5,7 +5,7 @@
 
 A block fenced as ```cpp run must compile, and if an ```output block follows it,
 the program must print exactly that. A block fenced as ```cpp run fails must not
-compile. Needs g++ with C++17.
+compile. An ```input block between them is typed in while it runs. Needs g++ with C++17.
 """
 import glob, os, re, subprocess, sys, tempfile
 
@@ -26,13 +26,21 @@ def blocks(text):
             k = j + 1
             while k < len(lines) and not lines[k].strip():
                 k += 1
-            out = None
+            out, given = None, ""
+            if k < len(lines) and lines[k].strip() == "```input":
+                m = k + 1
+                while not lines[m].strip().startswith("```"):
+                    m += 1
+                given = "\n".join(lines[k + 1:m]) + "\n"
+                k = m + 1
+                while k < len(lines) and not lines[k].strip():
+                    k += 1
             if k < len(lines) and lines[k].strip() == "```output":
                 m = k + 1
                 while not lines[m].strip().startswith("```"):
                     m += 1
                 out = "\n".join(lines[k + 1:m])
-            found.append((start, code, out, fails))
+            found.append((start, code, out, fails, given))
             i = j + 1
         else:
             i += 1
@@ -42,7 +50,7 @@ bad = n = 0
 with tempfile.TemporaryDirectory() as tmp:
     for path in sorted(glob.glob(os.path.join(ROOT, "course", "*", "*.md"))):
         text = open(path, encoding="utf-8").read()
-        for line, code, out, fails in blocks(text):
+        for line, code, out, fails, given in blocks(text):
             n += 1
             src, exe = os.path.join(tmp, "a.cpp"), os.path.join(tmp, "a.out")
             open(src, "w").write(code + "\n")
@@ -55,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if c.returncode != 0:
                 print("%s: does not compile\n%s" % (where, c.stderr)); bad += 1
                 continue
-            r = subprocess.run([exe], capture_output=True, text=True, timeout=10)
+            r = subprocess.run([exe], input=given, capture_output=True, text=True, timeout=10)
             if out is not None and r.stdout.rstrip("\n") != out.rstrip("\n"):
                 print("%s: prints\n%s\nbut the lesson shows\n%s" % (where, r.stdout, out)); bad += 1
 print("%d examples checked, %d wrong" % (n, bad))
