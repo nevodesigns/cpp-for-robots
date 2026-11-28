@@ -1926,5 +1926,87 @@
     }
   };
 
+  // ---- lesson 6.3: scripted tests with a fake sensor, fake motors and a fake clock ----
+  // A tick every 100 ms. Scenarios: 0 clear path, 1 a box ahead, 2 the sensor goes quiet, 3 the sensor freezes.
+  var FK_N = 30, FK_X0 = 0.5, FK_BOX = 3.0, FK_END = 6.0;
+  var FK_NAMES = ["a clear path", "a box ahead", "the sensor goes quiet", "the sensor freezes"];
+  function fkRun(s) {
+    var x = FK_X0, out = [], frozen = null;
+    for (var k = 0; k < FK_N; k++) {
+      var t = k * 100, ahead = (s.scenario === 1 ? FK_BOX : FK_END) - (x + OB_NOSE), reading;
+      if (s.scenario === 2 && k >= 10) reading = null;
+      else if (s.scenario === 3 && k >= 10) reading = frozen;
+      else reading = { d: ahead, at: t };
+      if (k === 9) frozen = reading;
+      var why, cmd;
+      if (!reading) { cmd = 0; why = "no reading"; }
+      else if (t - reading.at > 500) { cmd = 0; why = "reading " + (t - reading.at) + " ms old: frozen"; }
+      else if (reading.d < 0.5) { cmd = 0; why = "too close"; }
+      else { cmd = 0.5; why = "clear"; }
+      out.push({ t: t, x: x, reading: reading, cmd: cmd, why: why, ahead: ahead });
+      x += cmd * 0.1;
+    }
+    return out;
+  }
+  S.fakes = {
+    title: "A test, played out",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 4500; },
+    camera3d: { position: [1.0, -3.4, 1.9], target: [2.6, 0, 0.2] },
+    controls: [{ key: "scenario", label: "scenario", min: 0, max: 3, step: 1, value: 3 }],
+    readout: function (s) {
+      var run = fkRun(s), k = Math.min(FK_N - 1, Math.floor(s.t * FK_N)), r = run[k], sent = run.slice(Math.max(0, k - 7), k + 1).map(function (e) { return e.cmd; });
+      return "test: " + FK_NAMES[s.scenario] + " &nbsp; clock.now() = " + r.t + " ms &nbsp; sensor: " +
+        (r.reading ? r.reading.d.toFixed(2) + " m taken at " + r.reading.at + " ms" : "nothing") + " &nbsp; &rarr; " + r.why +
+        "<br>FakeMotors::sent ends <b>[" + sent.join(", ") + "]</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = fkRun(s), k = Math.min(FK_N - 1, Math.floor(s.t * FK_N)), pad = 110, tw = w - pad - 16, cw = tw / FK_N;
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left"; ctx.fillStyle = th.dim;
+      ["FakeClock", "FakeSensor", "FakeMotors"].forEach(function (n, i) { ctx.fillText(n, 10, 30 + i * 34); });
+      for (var i = 0; i <= k; i++) {
+        var x = pad + i * cw, r = run[i];
+        ctx.fillStyle = th.line; ctx.fillRect(x, 20, cw - 2, 14);                                  // a tick of the clock
+        if (r.reading) {
+          var stale = r.t - r.reading.at > 500;
+          ctx.fillStyle = stale ? "#c98a12" : th.ink; ctx.fillRect(x, 54, cw - 2, 14);
+        } else { ctx.strokeStyle = "#c2412d"; ctx.strokeRect(x + 0.5, 54.5, cw - 3, 13); }
+        ctx.fillStyle = r.cmd > 0 ? th.accent : "#c2412d"; ctx.fillRect(x, 88, cw - 2, 14);
+      }
+      ctx.fillStyle = th.dim; ctx.fillText("grey: a tick   dark: a fresh reading   orange: an old one   empty: none   green: drive   red: stop", 10, 124);
+      // the robot on its track
+      var y = h - 30, u = (w - 40) / 6.2;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(20 + 6 * u, y); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.fillRect(20 + FK_END * u, y - 60, 10, 60);
+      if (s.scenario === 1) { ctx.fillStyle = "#a88b62"; ctx.fillRect(20 + FK_BOX * u, y - 0.45 * u, 0.4 * u, 0.45 * u); }
+      var cx = 20 + run[k].x * u, bw = 0.56 * u, bh = 0.2 * u, wr = 0.09 * u;
+      ctx.fillStyle = th.ink; ctx.fillRect(cx - bw / 2, y - wr * 2 - bh, bw, bh);
+      [cx - bw * 0.3, cx + bw * 0.3].forEach(function (c) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(c, y - wr, wr, 0, 7); ctx.fill(); });
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 6));
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(FK_END + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+      var box = new T.Mesh(new Rounded(0.4, 0.5, 0.45, 3, 0.015), new T.MeshStandardMaterial({ color: th.dark ? 0x7a6a52 : 0xa88b62, roughness: 0.85 }));
+      box.position.set(FK_BOX + 0.2, 0, 0.225); box.castShadow = box.receiveShadow = true; scene.add(box);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      var lamp = new T.MeshStandardMaterial({ color: 0x555555, emissive: 0x000000, roughness: 0.3 });
+      var bulb = new T.Mesh(new T.SphereGeometry(0.035, 24, 16), lamp); bulb.position.set(-0.16, 0, 0.31); rover.group.add(bulb);
+      return { rover: rover, box: box, beam: beam, lamp: lamp };
+    },
+    update3d: function (h, s) {
+      var run = fkRun(s), k = Math.min(FK_N - 1, Math.floor(s.t * FK_N)), r = run[k];
+      h.rover.group.position.x = r.x; h.rover.wheels.forEach(function (w) { w.rotation.y = (r.x - FK_X0) / h.rover.radius; });
+      h.box.visible = s.scenario === 1;
+      var fresh = r.reading && r.t - r.reading.at <= 500;
+      h.beam.visible = !!fresh; h.beam.scale.set(Math.max(0.001, r.ahead), 1, 1); h.beam.position.set(r.x + OB_NOSE + r.ahead / 2, 0, 0.3);
+      var c = r.cmd > 0 ? 0x0b7a5c : 0xc2412d; h.lamp.emissive.setHex(c); h.lamp.color.setHex(c);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
