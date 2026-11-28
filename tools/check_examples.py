@@ -4,7 +4,7 @@
     python3 tools/check_examples.py
 
 A block fenced as ```cpp run must compile, and if an ```output block follows it,
-the program must print exactly that. A block fenced as ```cpp run fails must not
+the program must print exactly that (spaces at the ends of lines aside). A block fenced as ```cpp run fails must not
 compile. An ```input block between them is typed in while it runs. Needs g++ with C++17.
 """
 import glob, os, re, subprocess, sys, tempfile
@@ -64,7 +64,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 print("%s: does not compile\n%s" % (where, c.stderr)); bad += 1
                 continue
             r = subprocess.run([exe], input=given, capture_output=True, text=True, timeout=10)
-            if out is not None and r.stdout.rstrip("\n") != out.rstrip("\n"):
+            # spaces at the end of a line cannot be seen on the page, so they are not compared
+            same = lambda t: [ln.rstrip() for ln in t.rstrip("\n").split("\n")]
+            if out is not None and same(r.stdout) != same(out):
                 print("%s: prints\n%s\nbut the lesson shows\n%s" % (where, r.stdout, out)); bad += 1
 print("%d examples checked, %d wrong" % (n, bad))
 sys.exit(1 if bad else 0)

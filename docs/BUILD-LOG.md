@@ -120,3 +120,9 @@ Lesson 2.4 teaches why numbers and separate `bool`s are poor ways to store a rob
 Its demo, `states`, runs the lesson's nine events. The 2D view draws the state machine with the current state lit, the last transition marked and the event list beside it; the 3D view shows the robot doing what each state means (driving, steering round a crate, docked at its charger, stopped), with a light on top in the state's colour.
 
 Caught on the way: the first 3D version had the robot driving to its dock while in the Charging state, though the lesson's `motor_speed(Charging)` is 0. The dock was moved to the end of the Driving leg, so the robot docks while driving and is still while it charges. Two arrow labels in the diagram overlapped and were moved to the outside of their curves.
+
+## 28 November 2026: lesson 2.5, references and const
+
+Lesson 2.5 keeps lesson 1.9's promise to explain references, and lesson 2.1's to pass a vector without copying it. It teaches a reference as another name, the two rules that follow (it must be bound when made, and it is never re-bound), `const &` parameters and the "read-only location" error, a table for choosing by value, `&` or `const &`, changing elements with `double&` in a range-based `for` (clamping lidar readings that never came back), `auto` and `const auto&`, why `const &` accepts a temporary and `&` does not (with GCC's lvalue and rvalue message explained), and dangling references. 4 runnable examples and 2 that must not compile, all checked (98 across the course). It has no demo: references are about memory, not about anything a robot does in space.
+
+Changed in the checker: spaces at the ends of lines are no longer compared. They cannot be seen on the page, editors remove them from lesson files, and a loop printing `d << " "` leaves one after the last number.
