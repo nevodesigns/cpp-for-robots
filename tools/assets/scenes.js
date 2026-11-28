@@ -1283,5 +1283,76 @@
     }
   };
 
+  // ---- lesson 4.2: an optional rear sensor, as a pointer that may be nullptr ----
+  // The wall's face is at x = 0.4; the robot backs towards it at 0.3 m/s, only if can_reverse() says so.
+  var RR_WALL = 0.4, RR_TAIL = 0.28, RR_STOP = 0.4, RR_V = 0.3;
+  function rrGap(s) {   // the gap behind the robot at a point t of the animation
+    if (!s.connected) return s.wall;
+    var travel = Math.max(0, s.wall - RR_STOP);
+    return s.wall - travel * s.t;
+  }
+  S.rear = {
+    title: "A rear sensor that may not be there",
+    animate: true,
+    aspect: 0.46,
+    duration: function (s) { return Math.max(900, Math.max(0, s.wall - RR_STOP) / RR_V * 1000); },
+    camera3d: { position: [2.6, -2.6, 1.4], target: [1.2, 0, 0.2] },
+    controls: [
+      { key: "connected", label: "rear sensor (0 = nullptr)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "wall", label: "wall behind", min: 0.5, max: 2.5, step: 0.05, value: 1.2, unit: "m", digits: 2 }
+    ],
+    readout: function (s) {
+      var gap = rrGap(s);
+      if (!s.connected) return "rear_ == nullptr &nbsp; can_reverse() = <b>false</b>: nothing is watching behind, so the robot will not reverse";
+      return "rear_->distance_m() = <b>" + gap.toFixed(2) + " m</b> &nbsp; can_reverse() = <b>" + (gap > RR_STOP + 1e-9 ? "true" : "false") + "</b>" +
+        (gap <= RR_STOP + 1e-9 ? " &nbsp; stopped " + RR_STOP + " m from the wall" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var pad = 30, u = (w - 2 * pad) / 3.6, y = h * 0.7, gap = rrGap(s);
+      function X(x) { return pad + x * u; }
+      ctx.fillStyle = th.dim; ctx.fillRect(X(RR_WALL) - 14, y - h * 0.55, 14, h * 0.55);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(RR_WALL), y); ctx.lineTo(X(3.6), y); ctx.stroke();
+      var tail = X(RR_WALL + gap), bw = 0.56 * u, bh = bw * 0.36, wr = bw * 0.15;
+      ctx.fillStyle = th.ink; ctx.fillRect(tail, y - wr * 2 - bh, bw, bh);
+      ctx.fillStyle = th.accent; ctx.fillRect(tail + bw - 5, y - wr * 2 - bh, 5, bh);
+      [tail + bw * 0.2, tail + bw * 0.8].forEach(function (cx) { ctx.fillStyle = th.dim; ctx.beginPath(); ctx.arc(cx, y - wr, wr, 0, 7); ctx.fill(); });
+      var sy = y - wr * 2 - bh * 0.5;
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      if (s.connected) {
+        ctx.fillStyle = "#c98a12"; ctx.fillRect(tail - 9, sy - 6, 9, 12);
+        ctx.strokeStyle = "#c98a12"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(tail - 9, sy); ctx.lineTo(X(RR_WALL), sy); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = th.ink; ctx.fillText(gap.toFixed(2) + " m", (tail + X(RR_WALL)) / 2, sy - 10);
+      } else {
+        ctx.fillStyle = "#c2412d"; ctx.fillText("rear_ == nullptr", tail - 50, sy - 10);
+      }
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 4));
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(RR_WALL - 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      // the rear sensor: a small ultrasonic module on the back of the body, with its two round transducers
+      var mod = new T.Group(), board = new T.Mesh(new T.BoxGeometry(0.02, 0.12, 0.05), new T.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5 }));
+      mod.add(board);
+      [-0.03, 0.03].forEach(function (yy) {
+        var can = new T.Mesh(new T.CylinderGeometry(0.017, 0.017, 0.02, 24), new T.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.7, roughness: 0.3 }));
+        can.rotation.z = Math.PI / 2; can.position.set(-0.018, yy, 0); mod.add(can);
+      });
+      mod.position.set(-RR_TAIL - 0.015, 0, 0.17); rover.group.add(mod);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      return { rover: rover, mod: mod, beam: beam };
+    },
+    update3d: function (h, s) {
+      var gap = rrGap(s), cx = RR_WALL + gap + RR_TAIL;
+      h.rover.group.position.x = cx;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = (cx - (RR_WALL + s.wall + RR_TAIL)) / h.rover.radius; });
+      h.mod.visible = !!s.connected; h.beam.visible = !!s.connected && gap > 0.05;
+      var from = cx - RR_TAIL - 0.035;
+      h.beam.scale.set(Math.max(0.001, from - RR_WALL), 1, 1); h.beam.position.set((from + RR_WALL) / 2, 0, 0.17);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

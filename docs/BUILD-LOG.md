@@ -178,3 +178,9 @@ Part 3 (5 lessons) is complete. Next is Part 4, Memory and resources.
 Part 4 starts. Lesson 4.1 keeps lesson 2.5's promise to explain how long things live. It teaches bytes, addresses and `sizeof` (with padding, and why a vector of 360 readings is 24 bytes), the stack and stack frames (and why lesson 2.5's reference dangled), when destructors run and in what order (a `Tracer` class that prints as objects are made and destroyed), the heap and what `std::vector` keeps there, capacity and `reserve` (and the rule for control loops: ask for memory before the loop, `clear` inside it), stack overflow, `static` locals, and the three kinds of lifetime. 4 runnable examples, all checked (129 across the course). It has no demo: memory is not something the robot does in space.
 
 The sizes and vector capacities quoted depend on the compiler and its library, so they were checked on GCC 13.2 on the Compiler Explorer service, the Run button's compiler, as well as locally; both print the same.
+
+## 28 November 2026: lesson 4.2, pointers
+
+Lesson 4.2 teaches pointers through a rear sensor that may not be fitted: `T*`, `&x` and `*p` (and the two jobs of `&`), `nullptr` and checking before use, `->`, what following a null pointer does (a segmentation fault, or worse on a microcontroller), pointer against reference, re-pointing, a `std::vector<const DistanceSensor*>` holding different kinds of sensor (non-owning; lesson 4.4 owns them), `this` (keeping lesson 3.3's promise, so `return *this;` is explained), `const` with pointers, and why the course does not use `new` and `delete` directly. 4 runnable examples, all checked (133 across the course).
+
+Its demo, `rear`, backs the robot towards a wall at 0.3 m/s. With the rear sensor connected (a small ultrasonic module with its two transducers, in 3D), it stops 0.4 m short; set the slider to 0, `nullptr`, and the module disappears and `can_reverse()` refuses to move at all.
