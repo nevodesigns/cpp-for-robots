@@ -12,9 +12,21 @@ Programs in several files: a block fenced as ```cpp file NAME (or any language, 
 replaces it. A block fenced as ```bash run is a list of commands, run one by one in a fresh
 folder holding every file saved so far in that lesson. Each must succeed, and if an ```output
 block follows, the last command must print exactly that. With ```bash run fails, the last
-command must fail instead. Needs cmake as well, for the lessons that use it.
+command must fail instead. Needs cmake as well, for the lessons that use it. Commands run in
+bash; a line starting with `source`, `export` or `cd` stays in force for the lines after it in
+the same block, as it would in a terminal, and a line ending in `&` (a program left running in
+the background) runs in one shell with the lines after it, up to a line `wait`.
+
+Blocks that need tools most computers do not have carry a tag after `run`, and are skipped
+(and counted as skipped) where the tool is missing:
+
+    ```bash run ros      needs ROS 2 Humble in /opt/ros/humble (Part 13)
+    ```bash run gz       needs Gazebo's `gz` command (Part 13)
+    ```bash run arm      needs the aarch64 cross-compiler and qemu (lesson 13.5)
+
+They run with ROS_LOCALHOST_ONLY=1, so ROS 2 messages stay on this computer.
 """
-import glob, os, re, subprocess, sys, tempfile
+import glob, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -79,25 +91,51 @@ def projects(text):
                 files[info[info.index("file") + 1]] = body + "\n"
             elif info[0] == "bash" and "run" in info[1:]:
                 cmds = [c for c in body.split("\n") if c.strip()]
-                runs.append((i + 1, dict(files), cmds, "fails" in info, fence_after(lines, j + 1)))
+                tags = [t for t in ("ros", "gz", "arm") if t in info[1:]]
+                runs.append((i + 1, dict(files), cmds, "fails" in info, fence_after(lines, j + 1), tags))
             i = j + 1
         else:
             i += 1
     return runs
 
+HAVE = {
+    "ros": os.path.exists("/opt/ros/humble/setup.bash"),
+    "gz": shutil.which("gz") is not None,
+    "arm": shutil.which("aarch64-linux-gnu-g++") is not None
+           and (shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static")) is not None,
+}
+ENV = dict(os.environ, ROS_LOCALHOST_ONLY="1")
 same = lambda t: [ln.rstrip() for ln in t.rstrip("\n").split("\n")]
 bad = n = 0
+skipped = {}
 for path in sorted(glob.glob(os.path.join(ROOT, "course", "*", "*.md"))):
-    for line, files, cmds, fails, out in projects(open(path, encoding="utf-8").read()):
+    for line, files, cmds, fails, out, tags in projects(open(path, encoding="utf-8").read()):
+        missing = [t for t in tags if not HAVE[t]]
+        if missing:
+            for t in missing:
+                skipped[t] = skipped.get(t, 0) + 1
+            continue
         n += 1
         where = "%s:%d" % (os.path.relpath(path, ROOT), line)
         with tempfile.TemporaryDirectory() as d:
             for name, body in files.items():
                 os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)
                 open(os.path.join(d, name), "w").write(body)
+            kept, behind = [], []
             for k, cmd in enumerate(cmds):
-                r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True, timeout=300)
                 last = k == len(cmds) - 1
+                if cmd.split()[0] in ("source", "export", "cd"):
+                    kept.append(cmd)
+                    if not last:
+                        continue
+                    full = "\n".join(["set -e"] + kept)
+                elif (behind or cmd.rstrip().endswith("&")) and cmd.strip() != "wait" and not last:
+                    behind.append(cmd)   # from a line ending in &, up to `wait`: one shell
+                    continue
+                else:
+                    full = "\n".join(["set -e"] + kept + behind + [cmd])
+                    behind = []
+                r = subprocess.run(["bash", "-c", full], cwd=d, capture_output=True, text=True, timeout=300, env=ENV)
                 if last and fails:
                     if r.returncode == 0:
                         print("%s: `%s` was meant to fail, but it worked" % (where, cmd)); bad += 1
@@ -131,4 +169,6 @@ with tempfile.TemporaryDirectory() as tmp:
             if out is not None and same(r.stdout) != same(out):
                 print("%s: prints\n%s\nbut the lesson shows\n%s" % (where, r.stdout, out)); bad += 1
 print("%d examples checked, %d wrong" % (n, bad))
+for t, k in sorted(skipped.items()):
+    print("%d `bash run %s` blocks skipped: this computer does not have what they need" % (k, t))
 sys.exit(1 if bad else 0)
