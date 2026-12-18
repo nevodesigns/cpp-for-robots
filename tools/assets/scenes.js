@@ -3655,5 +3655,89 @@
     }
   };
 
+  // ---- lesson 10.4: a 1D Kalman filter, odometry predicting and a sonar correcting, down a corridor ----
+  var KF_WALL = 8, kfCache = {};
+  function kfRng(seed) {
+    var a = seed;
+    function rnd() { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    return function () { return Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd()); };
+  }
+  function kfRun(s) {   // lesson 10.4's robot and filter; one entry per sonar reading
+    var key = s.qexp + "/" + s.sonar + "/" + s.dropout; if (kfCache[key]) return kfCache[key];
+    var gauss = kfRng(13579), q = Math.pow(10, s.qexp), sd = s.sonar / 100, R = sd * sd, dt = 0.01;
+    var x = 0, odo = 0, kx = 0, P = 0.01, K = 0, out = [{ t: 0, x: 0, odo: 0, z: null, kx: 0, sd: 0.1, K: 0 }];
+    for (var i = 1; i <= 1200; i++) {
+      x += 0.5 * dt; var v = 0.5 * 1.03 + 0.05 * gauss(); odo += v * dt; kx += v * dt; P += q * dt;
+      var noise = gauss();
+      if (i % 10 === 0) {
+        var z = null;
+        if (!(s.dropout && i > 400 && i <= 800)) { z = x + sd * noise; K = P / (P + R); kx += K * (z - kx); P = (1 - K) * P; }
+        out.push({ t: i * dt, x: x, odo: odo, z: z, kx: kx, sd: Math.sqrt(P), K: K });
+      }
+    }
+    kfCache[key] = out; return out;
+  }
+  S.kalman1d = {
+    title: "Predict with the wheels, correct with the sonar",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 9000; },
+    camera3d: { position: [-0.6, -2.2, 1.4], target: [1.6, 0, 0.2] },
+    follow: function (h) { return [h.rover.group.position.x + 0.9, 0, 0.2]; },
+    controls: [
+      { key: "qexp", label: "process noise q = 10 to the power", min: -4, max: 1, step: 0.5, value: -2.5, digits: 1 },
+      { key: "sonar", label: "sonar noise", min: 5, max: 30, step: 1, value: 15, unit: "cm" },
+      { key: "dropout", label: "sonar blocked from 4 to 8 s (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var run = kfRun(s), r = run[Math.round(s.t * (run.length - 1))], se = 0, n = 0;
+      for (var i = 1; i < run.length; i++) { se += Math.pow(run[i].kx - run[i].x, 2); n++; }
+      return "t = " + r.t.toFixed(1) + " s &nbsp; q = " + Math.pow(10, s.qexp).toPrecision(2) + " &nbsp; gain K <b>" + r.K.toFixed(3) + "</b> &nbsp; claimed sd <b>" + (100 * r.sd).toFixed(1) +
+        " cm</b> &nbsp; real error now " + (100 * (r.kx - r.x)).toFixed(1) + " cm &nbsp; typical error over the run <b>" + (100 * Math.sqrt(se / n)).toFixed(1) + " cm</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = kfRun(s), k = Math.round(s.t * (run.length - 1)), gx = 50, gy = 14, gw = w - gx - 16, gh = h - 44, lim = 0.4;
+      function X(t) { return gx + t / 12 * gw; } function Y(e) { return gy + gh / 2 - Math.max(-lim, Math.min(lim, e)) / lim * gh / 2; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [-0.4, -0.2, 0, 0.2, 0.4].forEach(function (e) { ctx.fillText((e * 100).toFixed(0) + " cm", gx - 4, Y(e) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= 12; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      if (s.dropout) { ctx.fillStyle = th.dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"; ctx.fillRect(X(4), gy, X(8) - X(4), gh); ctx.fillStyle = th.dim; ctx.fillText("sonar blocked", X(6), gy + gh - 8); }
+      ctx.strokeStyle = th.line; ctx.beginPath(); ctx.moveTo(gx, Y(0)); ctx.lineTo(gx + gw, Y(0)); ctx.stroke();
+      // the filter's claimed uncertainty, two standard deviations each side of its estimate
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.16; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { var e = run[i].kx - run[i].x; if (i) ctx.lineTo(X(run[i].t), Y(e + 2 * run[i].sd)); else ctx.moveTo(X(0), Y(e + 2 * run[i].sd)); }
+      for (var j = k; j >= 0; j--) { var e2 = run[j].kx - run[j].x; ctx.lineTo(X(run[j].t), Y(e2 - 2 * run[j].sd)); }
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = th.dim; for (var q = 0; q <= k; q++) if (run[q].z !== null) { ctx.beginPath(); ctx.arc(X(run[q].t), Y(run[q].z - run[q].x), 2.2, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2; ctx.beginPath();
+      for (var a = 0; a <= k; a++) { if (a) ctx.lineTo(X(run[a].t), Y(run[a].odo - run[a].x)); else ctx.moveTo(X(0), Y(0)); } ctx.stroke();
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var b = 0; b <= k; b++) { if (b) ctx.lineTo(X(run[b].t), Y(run[b].kx - run[b].x)); else ctx.moveTo(X(0), Y(0)); } ctx.stroke();
+      ctx.textAlign = "left";
+      [["the error of: odometry alone", "#d9622b"], ["each sonar reading (dots)", th.dim], ["the Kalman filter, with its claimed ±2 sd shaded", th.accent]].forEach(function (e, n) { ctx.fillStyle = e[1]; ctx.fillText(e[0], gx + 6, gy + 14 + 14 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, KF_WALL));
+      var wall = new T.Mesh(new T.BoxGeometry(0.15, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(LP_X0 + OB_NOSE + KF_WALL + 0.075, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      function ghost(color) {
+        var gr = new T.Group(), box = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.66, 0.5, 0.28)), new T.LineBasicMaterial({ color: color }));
+        box.position.z = 0.2; gr.add(box); scene.add(gr); return gr;
+      }
+      var band = new T.Mesh(new T.PlaneGeometry(1, 0.7), decal(new T.MeshBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.35 }), 3)); scene.add(band);
+      var ping = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.01, 20), new T.MeshBasicMaterial({ color: 0xc2412d })); ping.rotation.x = Math.PI / 2; scene.add(ping);
+      return { rover: rover, odo: ghost(0xd9622b), kf: ghost(new T.Color(th.accent).getHex()), band: band, ping: ping };
+    },
+    update3d: function (h, s) {
+      var run = kfRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k];
+      h.rover.group.position.x = LP_X0 + r.x; h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
+      h.odo.position.x = LP_X0 + r.odo; h.kf.position.x = LP_X0 + r.kx;
+      h.band.scale.x = Math.max(0.01, 4 * r.sd); h.band.position.set(LP_X0 + OB_NOSE + r.kx, 0, 0.003);   // ±2 sd around where the filter puts the nose
+      h.ping.visible = r.z !== null; if (r.z !== null) h.ping.position.set(LP_X0 + OB_NOSE + r.z, 0, 0.006);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
