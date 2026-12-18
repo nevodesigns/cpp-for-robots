@@ -5095,5 +5095,273 @@
     }
   };
 
+  // ---- lesson 12.5: shortcutting, smoothing, and driving the path with pure pursuit (the C++'s steps) ----
+  function smCell(x, y) { return Math.floor(y / CM_CELL) * CM_COLS + Math.floor(x / CM_CELL); }
+  function smLen(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  function smClear(cost, a, b) {   // the straight line from a to b, looked at every centimetre, misses the grown walls
+    var n = Math.floor(smLen(a, b) / 0.01) + 1;
+    for (var k = 0; k <= n; k++) { var f = k / n; if (cost[smCell(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]))] >= 253) return false; }
+    return true;
+  }
+  function smResample(pts, spacing) {
+    var out = [pts[0]], carried = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i], piece = smLen(a, b), at = spacing - carried;
+      while (at <= piece) { out.push([a[0] + (at / piece) * (b[0] - a[0]), a[1] + (at / piece) * (b[1] - a[1])]); at += spacing; }
+      carried = piece - (at - spacing);
+    }
+    if (smLen(out[out.length - 1], pts[pts.length - 1]) > 1e-9) out.push(pts[pts.length - 1]);
+    return out;
+  }
+  var smBase = null;
+  function smPaths() {   // the planned path (lesson 12.4, 0.2 m robot, penalty 2), its shortcut, and its smoothing
+    if (smBase) return smBase;
+    var R = cmRun({ radius: 0.2, penalty: 2 }), cost = R.cost, planned = R.xs.map(function (x, i) { return [x, R.ys[i]]; });
+    var cut = [planned[0]], i = 0;
+    while (i + 1 < planned.length) { var j = planned.length - 1; while (j > i + 1 && !smClear(cost, planned[i], planned[j])) j--; cut.push(planned[j]); i = j; }
+    var sm = planned.map(function (q) { return [q[0], q[1]]; }), moved = 1, rounds = 0;
+    while (moved > 1e-6) {
+      moved = 0;
+      for (var m = 1; m + 1 < sm.length; m++) {
+        var nx = sm[m][0] + 0.1 * (planned[m][0] - sm[m][0]) + 0.45 * (sm[m - 1][0] + sm[m + 1][0] - 2 * sm[m][0]);
+        var ny = sm[m][1] + 0.1 * (planned[m][1] - sm[m][1]) + 0.45 * (sm[m - 1][1] + sm[m + 1][1] - 2 * sm[m][1]);
+        if (!smClear(cost, sm[m - 1], [nx, ny]) || !smClear(cost, [nx, ny], sm[m + 1])) continue;
+        moved += smLen([nx, ny], sm[m]); sm[m] = [nx, ny];
+      }
+      rounds++;
+    }
+    return (smBase = { cost: cost, paths: [planned, cut, sm], follow: [planned, smResample(cut, 0.05), sm], rounds: rounds });
+  }
+  var smDriveCache = {};
+  function smDrive(which, lookahead) {   // lesson 9.5's pure pursuit; turning rate = 0.4 m/s times curvature, at most 1.5 rad/s
+    var key = which + "/" + lookahead; if (smDriveCache[key]) return smDriveCache[key];
+    var B = smPaths(), path = B.follow[which], speed = 0.4, maxTurn = 1.5, dt = 0.02;
+    var x = path[0][0], y = path[0][1], facing = Math.atan2(path[1][1] - path[0][1], path[1][0] - path[0][0]), nearest = 0;
+    var t = 0, wall = 1e9, off = 0, last = 0, steering = 0, trace = [[x, y, facing]];
+    while (t < 120) {
+      var here = [x, y];
+      for (var j = nearest; j < path.length && j < nearest + 50; j++) if (smLen(path[j], here) < smLen(path[nearest], here)) nearest = j;
+      if (smLen(path[path.length - 1], here) < 0.05) break;
+      var g = nearest; while (g + 1 < path.length && smLen(path[g], here) < lookahead) g++;
+      var dx = path[g][0] - x, dy = path[g][1] - y, left = -Math.sin(facing) * dx + Math.cos(facing) * dy;
+      var turn = Math.min(maxTurn, Math.max(-maxTurn, speed * (2.0 * left / (dx * dx + dy * dy))));
+      x += speed * Math.cos(facing) * dt; y += speed * Math.sin(facing) * dt; facing += turn * dt; t += dt;
+      wall = Math.min(wall, cmDist[smCell(x, y)]); off = Math.max(off, smLen(path[nearest], [x, y]));
+      steering += Math.abs(turn - last); last = turn; trace.push([x, y, facing]);
+    }
+    return (smDriveCache[key] = { t: t, wall: wall, off: off, steering: steering, trace: trace });
+  }
+  var SM_NAMES = ["planned", "shortcut", "smoothed"];
+  S.smooth = {
+    title: "From a staircase of cells to a path a robot can drive",
+    animate: true,
+    aspect: 0.6,
+    duration: function (s) { return 400 * smDrive(s.path, Math.round(s.lookahead * 100) / 100).t; },
+    camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
+    controls: [
+      { key: "path", label: "path (0 planned, 1 shortcut, 2 smoothed)", min: 0, max: 2, step: 1, value: 2 },
+      { key: "lookahead", label: "pure pursuit lookahead", min: 0.1, max: 0.5, step: 0.05, value: 0.15, digits: 2, unit: "m" }
+    ],
+    readout: function (s) {
+      var D = smDrive(s.path, Math.round(s.lookahead * 100) / 100), n = Math.min(D.trace.length - 1, Math.round(s.t * (D.trace.length - 1)));
+      return SM_NAMES[s.path] + " &nbsp; " + (n * 0.02).toFixed(1) + " s" + (s.t >= 1 ? " &nbsp; arrived in <b>" + D.t.toFixed(2) + " s</b>, up to <b>" + (D.off * 100).toFixed(2) + " cm</b> off the path, <b>" + D.wall.toFixed(2) + " m</b> from a wall at the nearest" + (D.wall < 0.2 ? " (brushing it)" : "") + ", turning rate changed by " + D.steering.toFixed(2) + " rad/s in all" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var B = smPaths(), D = smDrive(s.path, Math.round(s.lookahead * 100) / 100), lw = Math.round(w * 0.8), P = ofDraw(ctx, w, h, th, ofGrid(false), lw), f = P.u / OF_CELL;
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(cmImage(B.cost, th), P.X(0), P.Y(OF_ROWS), OF_COLS * P.u, OF_ROWS * P.u); ctx.imageSmoothingEnabled = true;
+      function px(x) { return P.X(0) + x * f; } function py(y) { return P.Y(0) - y * f; }
+      var cols = ["#d9622b", "#c9a227", th.accent];
+      B.paths.forEach(function (path, k) {
+        ctx.strokeStyle = cols[k]; ctx.lineWidth = k === s.path ? 3 : 1.2; ctx.globalAlpha = k === s.path ? 1 : 0.55; ctx.beginPath();
+        path.forEach(function (q, i) { if (i) ctx.lineTo(px(q[0]), py(q[1])); else ctx.moveTo(px(q[0]), py(q[1])); }); ctx.stroke();
+        if (k === 1) path.forEach(function (q) { ctx.fillStyle = cols[1]; ctx.beginPath(); ctx.arc(px(q[0]), py(q[1]), 3, 0, 7); ctx.fill(); });
+      });
+      ctx.globalAlpha = 1;
+      var n = Math.min(D.trace.length - 1, Math.round(s.t * (D.trace.length - 1)));
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath();
+      for (var i = 0; i <= n; i++) { if (i) ctx.lineTo(px(D.trace[i][0]), py(D.trace[i][1])); else ctx.moveTo(px(D.trace[i][0]), py(D.trace[i][1])); }
+      ctx.stroke(); ctx.setLineDash([]);
+      var r = D.trace[n]; ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.arc(px(r[0]), py(r[1]), 0.2 * f, 0, 7); ctx.stroke();
+      drawRoverTop(ctx, px(r[0]), py(r[1]), r[2], 0.15 * f, th);
+      ofFlag(ctx, P.cx(OF_GOAL[0]), P.cy(OF_GOAL[1]), P.u, "#d9622b");
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace"; var lx = P.X(OF_COLS) + 14, ly = P.Y(OF_ROWS) + 10;
+      [["orange: planned", cols[0]], ["(lesson 12.4)", cols[0]], ["", th.ink], ["yellow: shortcut", cols[1]], ["", th.ink], ["green: smoothed", cols[2]], ["", th.ink], ["dashed: where the", th.ink], ["robot really went", th.ink], ["", th.ink], ["circle: the robot,", th.ink], ["0.2 m in radius", th.ink]]
+        .forEach(function (l, k) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * k); });
+    },
+    setup3d: function (T, scene, th) {
+      ofBuild3d(T, scene, th, ofGrid(false));
+      var B = smPaths(), data = new Uint8Array(4 * CM_N), tex = new T.DataTexture(data, CM_COLS, CM_ROWS, T.RGBAFormat);
+      for (var id = 0; id < CM_N; id++) { var col = cmColour(B.cost[id], th); data[4 * id] = col[0]; data[4 * id + 1] = col[1]; data[4 * id + 2] = col[2]; data[4 * id + 3] = 255; }
+      tex.magFilter = T.NearestFilter; tex.minFilter = T.NearestFilter; if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace; tex.needsUpdate = true;
+      var floor = new T.Mesh(new T.PlaneGeometry(OF_COLS * OF_CELL, OF_ROWS * OF_CELL), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+      floor.position.set(OF_COLS * OF_CELL / 2, OF_ROWS * OF_CELL / 2, 0.002); floor.receiveShadow = true; scene.add(floor);
+      var cols = [0xd9622b, 0xc9a227, new T.Color(th.accent).getHex()], lines = [];
+      B.paths.forEach(function (path, k) {
+        var dots = new T.InstancedMesh(new T.BoxGeometry(0.035, 0.035, 0.02), new T.MeshStandardMaterial({ color: cols[k], roughness: 0.6, emissive: cols[k], emissiveIntensity: 0.25 }), 400), m = new T.Matrix4();
+        var pts = smResample(path, 0.05); pts.forEach(function (q, i) { if (i < 400) { m.makeTranslation(q[0], q[1], 0.012 + 0.004 * k); dots.setMatrixAt(i, m); } });
+        dots.count = Math.min(400, pts.length); dots.frustumCulled = false; scene.add(dots); lines.push(dots);
+      });
+      var trail = new T.InstancedMesh(new T.BoxGeometry(0.02, 0.02, 0.02), new T.MeshBasicMaterial({ color: new T.Color(th.ink) }), 800); trail.frustumCulled = false; scene.add(trail);
+      var ring = new T.Mesh(new T.RingGeometry(0.19, 0.2, 64), new T.MeshBasicMaterial({ color: new T.Color(th.ink), side: T.DoubleSide })); scene.add(ring);
+      var rover = makeRover(T, th.accent); rover.group.scale.setScalar(0.2 / 0.33); scene.add(rover.group);
+      return { lines: lines, trail: trail, ring: ring, rover: rover, m: new T.Matrix4() };
+    },
+    update3d: function (h, s) {
+      var D = smDrive(s.path, Math.round(s.lookahead * 100) / 100), n = Math.min(D.trace.length - 1, Math.round(s.t * (D.trace.length - 1))), c = 0;
+      h.lines.forEach(function (l, k) { l.visible = true; l.scale.set(1, 1, k === s.path ? 2.5 : 0.6); });
+      for (var i = 0; i <= n && c < 800; i += 2) { h.m.makeTranslation(D.trace[i][0], D.trace[i][1], 0.04); h.trail.setMatrixAt(c++, h.m); }
+      h.trail.count = c; h.trail.instanceMatrix.needsUpdate = true;
+      var r = D.trace[n]; h.rover.group.position.set(r[0], r[1], 0); h.rover.group.rotation.z = r[2]; h.ring.position.set(r[0], r[1], 0.03);
+    }
+  };
+
+  // ---- lesson 12.6: the dynamic window approach, driving the first 5 m of lesson 12.5's path past a person (the C++'s steps) ----
+  var DW = { radius: 0.2, vmax: 0.5, wmax: 1.5, acc: 1.0, wacc: 3.0, tick: 0.1, horizon: 1.5 };
+  var DW_PEOPLE = [null, { from: [3.5, 1.75], vel: [-0.5, 0], walks: 5.5, r: 0.25 }, { from: [3.5, 1.75], vel: [-0.5, 0], walks: 2.0, r: 0.25 }];
+  function dwPersonAt(P, t) { var u = Math.min(t, P.walks); return [P.from[0] + u * P.vel[0], P.from[1] + u * P.vel[1]]; }
+  var dwPathCache = null;
+  function dwPath() { if (!dwPathCache) dwPathCache = smResample(smPaths().paths[2], 0.05).slice(0, 101); return dwPathCache; }
+  function dwNearest(path, p, from) { var b = from; for (var j = from; j < path.length && j < from + 60; j++) if (smLen(path[j], p) < smLen(path[b], p)) b = j; return b; }
+  function dwChoose(path, along, pose, vNow, wNow, tNow, P, keep) {   // every reachable (speed, turning rate), each tried 1.5 s ahead
+    var cost = cmCosts(DW.radius), best = { v: Math.max(0, vNow - DW.acc * DW.tick), w: 0, score: 1e18 };
+    var target = path[Math.min(path.length - 1, along + 20)], steps = Math.floor(DW.horizon / DW.tick + 0.5);
+    for (var i = 0; i <= 10; i++) {
+      var v = Math.min(DW.vmax, Math.max(0, vNow - DW.acc * DW.tick + i * (2 * DW.acc * DW.tick / 10)));
+      for (var j = 0; j <= 20; j++) {
+        var w = Math.min(DW.wmax, Math.max(-DW.wmax, wNow - DW.wacc * DW.tick + j * (2 * DW.wacc * DW.tick / 20)));
+        var x = pose[0], y = pose[1], f = pose[2], worst = 0, close = 1e9, hits = false, arc = keep ? [[x, y]] : null;
+        for (var k = 1; k <= steps; k++) {
+          x = x + v * Math.cos(f) * DW.tick; y = y + v * Math.sin(f) * DW.tick; f = f + w * DW.tick;
+          if (arc) arc.push([x, y]);
+          var c = cost[smCell(x, y)];
+          if (c >= 253) { hits = true; break; }
+          worst = Math.max(worst, c);
+          if (P) { var q = dwPersonAt(P, tNow + k * DW.tick), gap = smLen([x, y], q) - DW.radius - P.r; if (gap < 0.1) { hits = true; break; } close = Math.min(close, gap); }
+        }
+        var score = 1e18;
+        if (!hits) {
+          var end = [x, y], toT = smLen(target, end), off = smLen(path[dwNearest(path, end, along)], end);
+          score = 1.0 * toT + 1.0 * off + 0.3 * worst / 252 + 0.3 * (DW.vmax - v) + (close < 0.6 ? 2.0 * (0.6 - close) : 0);
+          if (score < best.score) best = { v: v, w: w, score: score };
+        }
+        if (keep) keep.push({ arc: arc, hits: hits, score: score });
+      }
+    }
+    return best;
+  }
+  var dwCache = {};
+  function dwRun(who, sees) {
+    var key = who + "/" + sees; if (dwCache[key]) return dwCache[key];
+    var path = dwPath(), P = DW_PEOPLE[who], pose = [path[0][0], path[0][1], Math.atan2(path[1][1] - path[0][1], path[1][0] - path[0][0])];
+    var v = 0, w = 0, along = 0, R = { time: 0, wall: 1e9, person: 1e9, off: 0, slowest: 1e9, arrived: false, steps: [] };
+    for (var step = 0; step < 400; step++) {
+      var t = step * DW.tick;
+      along = dwNearest(path, [pose[0], pose[1]], along);
+      if (smLen(path[path.length - 1], [pose[0], pose[1]]) < 0.1) { R.arrived = true; R.time = t; break; }
+      var c = dwChoose(path, along, pose, v, w, t, sees ? P : null, null);
+      R.steps.push({ pose: pose.slice(), v0: v, w0: w, along: along, t: t, v: c.v, w: c.w });
+      v = c.v; w = c.w;
+      pose = [pose[0] + v * Math.cos(pose[2]) * DW.tick, pose[1] + v * Math.sin(pose[2]) * DW.tick, pose[2] + w * DW.tick];
+      R.time = t + DW.tick;
+      var here = [pose[0], pose[1]];
+      R.wall = Math.min(R.wall, cmDist[smCell(here[0], here[1])]);
+      R.off = Math.max(R.off, smLen(path[dwNearest(path, here, along)], here));
+      if (step > 10 && smLen(path[path.length - 1], here) > 0.5) R.slowest = Math.min(R.slowest, v);
+      if (P) R.person = Math.min(R.person, smLen(here, dwPersonAt(P, t + DW.tick)) - DW.radius - P.r);
+    }
+    R.steps.push({ pose: pose.slice(), v0: v, w0: w, along: along, t: R.time, v: v, w: 0, last: true });
+    return (dwCache[key] = R);
+  }
+  function dwAt(s) {   // the run, the step showing at this moment, and that step's fan of tried trajectories
+    var R = dwRun(s.who, s.sees), n = Math.min(R.steps.length - 1, Math.round(s.t * (R.steps.length - 1))), st = R.steps[n], fan = [];
+    if (!st.last) dwChoose(dwPath(), st.along, st.pose, st.v0, st.w0, st.t, s.sees ? DW_PEOPLE[s.who] : null, fan);
+    return { R: R, st: st, fan: fan, P: DW_PEOPLE[s.who] };
+  }
+  S.dwa = {
+    title: "The dynamic window: try every move the motors allow, keep the best",
+    animate: true,
+    aspect: 0.62,
+    duration: function (s) { return 500 * dwRun(s.who, s.sees).time; },
+    camera3d: { position: [2.6, -2.6, 4.6], target: [2.6, 1.8, 0] },
+    controls: [
+      { key: "who", label: "person (0 nobody, 1 crosses room D, 2 stops in the way)", min: 0, max: 2, step: 1, value: 1 },
+      { key: "sees", label: "robot sees them (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var A = dwAt(s), R = A.R, st = A.st;
+      var now = st.t.toFixed(1) + " s &nbsp; speed <b>" + st.v.toFixed(2) + " m/s</b> &nbsp; turning <b>" + st.w.toFixed(2) + " rad/s</b>";
+      if (s.t < 1) return now;
+      return now + " &nbsp; " + (R.arrived ? "arrived in <b>" + R.time.toFixed(2) + " s</b>" : "not there after " + R.time.toFixed(0) + " s") + ", up to " + (R.off * 100).toFixed(2) + " cm off the path" +
+        (A.P ? ", <b>" + R.person.toFixed(2) + " m</b> from the person" + (R.person < 0 ? " (it drove into them)" : "") : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = dwAt(s), st = A.st, path = dwPath(), x0 = 0, x1 = 5.5, y0 = 0, y1 = 4.0, lw = Math.round(w * 0.8), pad = 14;
+      var u = Math.min((lw - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0)), ox = pad, oy = (h + (y1 - y0) * u) / 2;
+      function px(x) { return ox + (x - x0) * u; } function py(y) { return oy - (y - y0) * u; }
+      var img = cmImage(cmCosts(DW.radius), th), c0 = Math.round(x0 / CM_CELL), c1 = Math.round(x1 / CM_CELL), r0 = Math.round(y0 / CM_CELL), r1 = Math.round(y1 / CM_CELL);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(img, c0, CM_ROWS - r1, c1 - c0, r1 - r0, px(x0), py(y1), (x1 - x0) * u, (y1 - y0) * u); ctx.imageSmoothingEnabled = true;
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath(); path.forEach(function (q, i) { if (i) ctx.lineTo(px(q[0]), py(q[1])); else ctx.moveTo(px(q[0]), py(q[1])); }); ctx.stroke();
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(px(path[path.length - 1][0]), py(path[path.length - 1][1]), 5, 0, 7); ctx.fill();
+      A.fan.forEach(function (f) {
+        ctx.strokeStyle = f.hits ? "#c0605a" : th.dark ? "#9fb4d8" : "#5a6f96"; ctx.globalAlpha = f.hits ? 0.35 : 0.5; ctx.lineWidth = 1; ctx.beginPath();
+        f.arc.forEach(function (q, i) { if (i) ctx.lineTo(px(q[0]), py(q[1])); else ctx.moveTo(px(q[0]), py(q[1])); }); ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+      if (A.fan.length) {
+        var b = A.fan.reduce(function (m, f) { return !f.hits && f.score < m.score ? f : m; }, { score: 1e18 });
+        if (b.arc) { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 3; ctx.beginPath(); b.arc.forEach(function (q, i) { if (i) ctx.lineTo(px(q[0]), py(q[1])); else ctx.moveTo(px(q[0]), py(q[1])); }); ctx.stroke(); }
+      }
+      var steps = A.R.steps, n = steps.indexOf(st);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath();
+      for (var i = 0; i <= n; i++) { var q = steps[i].pose; if (i) ctx.lineTo(px(q[0]), py(q[1])); else ctx.moveTo(px(q[0]), py(q[1])); }
+      ctx.stroke(); ctx.setLineDash([]);
+      if (A.P) {
+        var pp = dwPersonAt(A.P, st.t);
+        ctx.fillStyle = "#e0a030"; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(px(pp[0]), py(pp[1]), A.P.r * u, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = "#e0a030"; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(px(pp[0]), py(pp[1]), (A.P.r + DW.radius + 0.1) * u, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        if (st.t < A.P.walks) { ctx.strokeStyle = "#e0a030"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px(pp[0]), py(pp[1])); ctx.lineTo(px(pp[0] + A.P.vel[0]), py(pp[1] + A.P.vel[1])); ctx.stroke(); }
+      }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px(st.pose[0]), py(st.pose[1]), DW.radius * u, 0, 7); ctx.stroke();
+      drawRoverTop(ctx, px(st.pose[0]), py(st.pose[1]), st.pose[2], 0.15 * u, th);
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace"; var lx = px(x1) + 14, ly = py(y1) + 10;
+      [["green: the global", th.accent], ["path, first 5 m", th.accent], ["", th.ink], ["blue: moves tried,", th.dark ? "#9fb4d8" : "#5a6f96"], ["1.5 s ahead", th.dark ? "#9fb4d8" : "#5a6f96"], ["red: they hit", "#c0605a"], ["something", "#c0605a"], ["orange: the best,", "#d9622b"], ["used for 0.1 s", "#d9622b"], ["", th.ink], ["yellow: the person,", "#e0a030"], ["dotted: how near", "#e0a030"], ["the robot may come", "#e0a030"]]
+        .forEach(function (l, k) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * k); });
+    },
+    setup3d: function (T, scene, th) {
+      ofBuild3d(T, scene, th, ofGrid(false));
+      var cost = cmCosts(DW.radius), data = new Uint8Array(4 * CM_N), tex = new T.DataTexture(data, CM_COLS, CM_ROWS, T.RGBAFormat);
+      for (var id = 0; id < CM_N; id++) { var col = cmColour(cost[id], th); data[4 * id] = col[0]; data[4 * id + 1] = col[1]; data[4 * id + 2] = col[2]; data[4 * id + 3] = 255; }
+      tex.magFilter = T.NearestFilter; tex.minFilter = T.NearestFilter; if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace; tex.needsUpdate = true;
+      var floor = new T.Mesh(new T.PlaneGeometry(OF_COLS * OF_CELL, OF_ROWS * OF_CELL), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+      floor.position.set(OF_COLS * OF_CELL / 2, OF_ROWS * OF_CELL / 2, 0.002); floor.receiveShadow = true; scene.add(floor);
+      var pathDots = new T.InstancedMesh(new T.BoxGeometry(0.035, 0.035, 0.02), new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.25 }), 101), m = new T.Matrix4();
+      dwPath().forEach(function (q, i) { m.makeTranslation(q[0], q[1], 0.012); pathDots.setMatrixAt(i, m); }); pathDots.frustumCulled = false; scene.add(pathDots);
+      var fg = new T.BufferGeometry(); fg.setAttribute("position", new T.BufferAttribute(new Float32Array(231 * 15 * 6), 3)); fg.setAttribute("color", new T.BufferAttribute(new Float32Array(231 * 15 * 6), 3));
+      var fan = new T.LineSegments(fg, new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 })); fan.frustumCulled = false; scene.add(fan);
+      var bestDots = new T.InstancedMesh(new T.BoxGeometry(0.04, 0.04, 0.03), new T.MeshStandardMaterial({ color: 0xd9622b, emissive: 0x8a3210 }), 16); bestDots.frustumCulled = false; scene.add(bestDots);
+      var person = new T.Group(), skin = new T.MeshStandardMaterial({ color: 0xe0a030, roughness: 0.6 }), dark = new T.MeshStandardMaterial({ color: 0x3a4049, roughness: 0.7 });
+      var legs = new T.Mesh(new T.CylinderGeometry(0.12, 0.14, 0.8, 16), dark); legs.rotation.x = Math.PI / 2; legs.position.z = 0.4; legs.castShadow = true; person.add(legs);
+      var body = new T.Mesh(new T.CylinderGeometry(0.2, 0.16, 0.65, 16), skin); body.rotation.x = Math.PI / 2; body.position.z = 1.12; body.castShadow = true; person.add(body);
+      var head = new T.Mesh(new T.SphereGeometry(0.11, 20, 14), new T.MeshStandardMaterial({ color: 0xd9b08c, roughness: 0.6 })); head.position.z = 1.58; head.castShadow = true; person.add(head);
+      person.scale.set(1, 1, 0.7); scene.add(person);   // a little shorter than life, so as not to hide the room behind the half-metre walls
+      var ring = new T.Mesh(new T.RingGeometry(0.19, 0.2, 64), new T.MeshBasicMaterial({ color: new T.Color(th.ink), side: T.DoubleSide })); scene.add(ring);
+      var rover = makeRover(T, th.accent); rover.group.scale.setScalar(0.2 / 0.33); scene.add(rover.group);
+      return { fan: fan, bestDots: bestDots, person: person, ring: ring, rover: rover, m: m, th: th };
+    },
+    update3d: function (h, s) {
+      var A = dwAt(s), st = A.st, pos = h.fan.geometry.attributes.position, col = h.fan.geometry.attributes.color, k = 0, best = null;
+      A.fan.forEach(function (f) {
+        if (!f.hits && (!best || f.score < best.score)) best = f;
+        var r = f.hits ? 0.75 : 0.45, g = f.hits ? 0.35 : 0.6, b = f.hits ? 0.33 : 0.85;
+        for (var i = 1; i < f.arc.length; i++) { pos.setXYZ(k, f.arc[i - 1][0], f.arc[i - 1][1], 0.03); pos.setXYZ(k + 1, f.arc[i][0], f.arc[i][1], 0.03); col.setXYZ(k, r, g, b); col.setXYZ(k + 1, r, g, b); k += 2; }
+      });
+      pos.needsUpdate = true; col.needsUpdate = true; h.fan.geometry.setDrawRange(0, k);
+      var n = 0; if (best) best.arc.forEach(function (q, i) { if (i < 16) { h.m.makeTranslation(q[0], q[1], 0.04); h.bestDots.setMatrixAt(n++, h.m); } });
+      h.bestDots.count = n; h.bestDots.instanceMatrix.needsUpdate = true;
+      h.person.visible = !!A.P; if (A.P) { var pp = dwPersonAt(A.P, st.t); h.person.position.set(pp[0], pp[1], 0); }
+      h.rover.group.position.set(st.pose[0], st.pose[1], 0); h.rover.group.rotation.z = st.pose[2]; h.ring.position.set(st.pose[0], st.pose[1], 0.03);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
