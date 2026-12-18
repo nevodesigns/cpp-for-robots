@@ -4560,5 +4560,131 @@
     }
   };
 
+  // ---- lesson 11.6: a pose graph round a corridor loop, closed and relaxed ----
+  var SL_BOXES = [[0, 0, 20, 12], [2, 2, 18, 10]], slCache = {}, slTruth = null;
+  function slPath() {
+    if (slTruth) return slTruth;
+    var C = [[1, 1], [19, 1], [19, 11], [1, 11], [1, 1], [7, 1]], out = [], walls = ogWalls(SL_BOXES);
+    for (var k = 0; k < 5; k++) {
+      var dx = C[k + 1][0] - C[k][0], dy = C[k + 1][1] - C[k][1], n = Math.round(Math.hypot(dx, dy) / 0.5);
+      for (var j = 0; j < n; j++) out.push({ x: C[k][0] + dx * j / n, y: C[k][1] + dy * j / n, h: Math.atan2(dy, dx) });
+    }
+    out.forEach(function (p, i) {   // each scan, kept with its pose: the beams' ranges, every 5 degrees, up to 4 m
+      p.ranges = []; if (i % 2) return;
+      for (var b = 0; b < 72; b++) p.ranges.push(ogCast(walls, p.x, p.y, p.h + b * 5 * Math.PI / 180, 4));
+    });
+    slTruth = out; return out;
+  }
+  function slCompose(a, m) { var c = Math.cos(a.h), s = Math.sin(a.h); return { x: a.x + c * m.x - s * m.y, y: a.y + s * m.x + c * m.y, h: a.h + m.h }; }
+  function slBetween(a, b) { var c = Math.cos(a.h), s = Math.sin(a.h), dx = b.x - a.x, dy = b.y - a.y, d = b.h - a.h; return { x: c * dx + s * dy, y: -s * dx + c * dy, h: Math.atan2(Math.sin(d), Math.cos(d)) }; }
+  function slInverse(m) { return slBetween(m, { x: 0, y: 0, h: 0 }); }
+  var SL_SNAPS = [0]; (function () { for (var i = 0; i <= 40; i++) { var r = Math.round(Math.pow(10, 4 * i / 40)); if (r > SL_SNAPS[SL_SNAPS.length - 1]) SL_SNAPS.push(r); } })();
+  function slRun(s) {
+    var key = s.bias + "/" + s.closures + "/" + s.wrong; if (slCache[key]) return slCache[key];
+    var T = slPath(), gn = kfRng(6006), n = T.length, edges = [], P = [{ x: T[0].x, y: T[0].y, h: T[0].h }], touch = T.map(function () { return []; }), closeAt = [];
+    function measure(a, b) { var m = slBetween(T[a], T[b]); return { x: m.x + 0.01 * gn(), y: m.y + 0.005 * gn(), h: m.h + (s.bias + 0.3 * gn()) * Math.PI / 180 }; }
+    function add(a, b, m) { edges.push({ a: a, b: b, m: m }); touch[a].push(edges.length - 1); touch[b].push(edges.length - 1); }
+    for (var k = 1; k < n; k++) {
+      var m = measure(k - 1, k); P.push(slCompose(P[k - 1], m)); add(k - 1, k, m);
+      if (!s.closures) continue;
+      var best = -1, near = 1;
+      for (var j = 0; j + 60 <= k; j++) { var d = Math.hypot(P[j].x - P[k].x, P[j].y - P[k].y); if (d < near) { near = d; best = j; } }
+      if (best >= 0) { add(best, k, measure(best, k)); closeAt.push({ a: best, b: k }); }
+    }
+    if (s.wrong) { add(18, 74, { x: 0, y: 0, h: 0 }); closeAt.push({ a: 18, b: 74, wrong: true }); }
+    var snaps = [], cur = P.map(function (p) { return { x: p.x, y: p.y, h: p.h }; }), done = 0;
+    function err(Q) { var tot = 0, worst = 0; for (var i = 0; i < n; i++) { var e = Math.hypot(Q[i].x - T[i].x, Q[i].y - T[i].y); tot += e; worst = Math.max(worst, e); } return { mean: tot / n, worst: worst }; }
+    SL_SNAPS.forEach(function (target) {
+      for (; done < target; done++) {
+        for (var i = 1; i < n; i++) {
+          var x = 0, y = 0, sn = 0, cs = 0;
+          touch[i].forEach(function (e) { var E = edges[e], q = E.b === i ? slCompose(cur[E.a], E.m) : slCompose(cur[E.b], slInverse(E.m)); x += q.x; y += q.y; sn += Math.sin(q.h); cs += Math.cos(q.h); });
+          var c = touch[i].length; cur[i] = { x: x / c, y: y / c, h: Math.atan2(sn, cs) };
+        }
+      }
+      var copy = cur.map(function (p) { return { x: p.x, y: p.y, h: p.h }; }), e = err(copy);
+      snaps.push({ rounds: target, poses: copy, mean: e.mean, worst: e.worst });
+    });
+    var out = { chain: P, snaps: snaps, closeAt: closeAt, start: err(P) };
+    slCache[key] = out; return out;
+  }
+  function slFrame(s) {   // the first part of the run drives the lap, the rest relaxes
+    var R = slRun(s), T = slPath(), n = T.length;
+    if (s.t < 0.45) { var k = Math.max(1, Math.round(s.t / 0.45 * (n - 1))); return { R: R, k: k, poses: R.chain, snap: null }; }
+    var u = (s.t - 0.45) / 0.55, i = Math.min(R.snaps.length - 1, Math.round(u * (R.snaps.length - 1)));
+    return { R: R, k: n - 1, poses: R.snaps[i].poses, snap: R.snaps[i] };
+  }
+  S.slam = {
+    title: "Closing the loop, and straightening the map",
+    animate: true,
+    aspect: 0.62,
+    duration: function () { return 18000; },
+    camera3d: { position: [10, -11, 20], target: [10, 5.4, 0] },
+    zoom: [2, 40],
+    controls: [
+      { key: "bias", label: "turn error per move, on average", min: 0, max: 0.3, step: 0.05, value: 0.1, unit: "°", digits: 2 },
+      { key: "closures", label: "loop closures (0 off, 1 on)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "wrong", label: "a false closure (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var F = slFrame(s), R = F.R, T = slPath();
+      if (!F.snap) {
+        var p = R.chain[F.k], c = R.closeAt.filter(function (o) { return o.b <= F.k; }).length;
+        return "driving: pose <b>" + F.k + "</b> of " + (T.length - 1) + " &nbsp; believed <b>" + (100 * Math.hypot(p.x - T[F.k].x, p.y - T[F.k].y)).toFixed(0) + " cm</b> from where it is &nbsp; loop closures so far <b>" + c + "</b>";
+      }
+      return "relaxing: <b>" + F.snap.rounds + "</b> rounds &nbsp; poses on average <b>" + (100 * F.snap.mean).toFixed(0) + " cm</b> out, worst " + (100 * F.snap.worst).toFixed(0) + " cm &nbsp; (moves added up: " +
+        (100 * R.start.mean).toFixed(0) + " cm, worst " + (100 * R.start.worst).toFixed(0) + " cm)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var F = slFrame(s), T = slPath(), lw = Math.round(w * 0.78), pad = 26, u = Math.min((lw - 2 * pad) / 21, (h - 2 * pad) / 13);
+      function X(x) { return pad + (x + 0.5) * u; } function Y(y) { return h - pad - (y + 0.5) * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 6; ctx.globalAlpha = 0.6;
+      SL_BOXES.forEach(function (b) { ctx.strokeRect(X(b[0]), Y(b[3]), (b[2] - b[0]) * u, (b[3] - b[1]) * u); });
+      ctx.globalAlpha = 1; ctx.fillStyle = th.ink;
+      for (var i = 0; i <= F.k; i += 2) {
+        var p = F.poses[i], r = T[i].ranges;
+        for (var b = 0; b < 72; b++) { if (r[b] >= 4) continue; var a = p.h + b * 5 * Math.PI / 180; ctx.fillRect(X(p.x + r[b] * Math.cos(a)) - 1, Y(p.y + r[b] * Math.sin(a)) - 1, 2, 2); }
+      }
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+      for (i = 0; i <= F.k; i++) { var q = F.poses[i]; if (i) ctx.lineTo(X(q.x), Y(q.y)); else ctx.moveTo(X(q.x), Y(q.y)); }
+      ctx.stroke();
+      F.R.closeAt.forEach(function (o) { if (o.b > F.k) return; var A = F.poses[o.a], B = F.poses[o.b]; ctx.strokeStyle = o.wrong ? "#c2412d" : "#d9622b"; ctx.lineWidth = o.wrong ? 2.5 : 1.5; ctx.beginPath(); ctx.moveTo(X(A.x), Y(A.y)); ctx.lineTo(X(B.x), Y(B.y)); ctx.stroke(); });
+      var c = F.poses[F.k]; ctx.fillStyle = "#2a2f36"; ctx.beginPath(); ctx.arc(X(c.x), Y(c.y), 10, 0, 7); ctx.fill();
+      drawRoverTop(ctx, X(c.x), Y(c.y), c.h, 7, th);
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      var lx = X(20.5) + 16, ly = Y(12) + 6;
+      [["grey: the real", th.dim], ["walls", th.dim], ["", th.ink], ["dots: the map, each", th.ink], ["scan placed at the", th.ink], ["pose it was taken", th.ink], ["from", th.ink], ["", th.ink], ["green: the path,", th.accent], ["the graph's poses", th.accent], ["", th.ink], ["orange: loop", "#d9622b"], ["closures", "#d9622b"], [s.wrong ? "red: the false one" : "", "#c2412d"]]
+        .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * n); });
+    },
+    setup3d: function (T3, scene, th) {
+      var floor = new T3.Mesh(new T3.PlaneGeometry(60, 50), new T3.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(10, 6, -0.001); scene.add(floor);
+      var conc = new T3.MeshStandardMaterial({ color: th.dark ? 0x15181c : 0x6b6f75, roughness: 0.9 });   // the real walls: a low dark kerb, so the map's posts can be seen against them
+      [[10, -0.1, 20.4, 0.2], [10, 12.1, 20.4, 0.2], [-0.1, 6, 0.2, 12.4], [20.1, 6, 0.2, 12.4], [10, 2.1, 16.2, 0.2], [10, 9.9, 16.2, 0.2], [2.1, 6, 0.2, 7.6], [17.9, 6, 0.2, 7.6]].forEach(function (p) { var m = new T3.Mesh(new T3.BoxGeometry(p[2], p[3], 0.15), conc); m.position.set(p[0], p[1], 0.075); m.receiveShadow = true; scene.add(m); });
+      var T = slPath(), N = 0; T.forEach(function (p) { N += p.ranges.length; });
+      var dots = new T3.InstancedMesh(new T3.BoxGeometry(0.08, 0.08, 0.6), new T3.MeshStandardMaterial({ color: th.dark ? 0xe8e4da : 0xf4f1ea, roughness: 0.6 }), N); dots.castShadow = true; scene.add(dots);
+      var pg = new T3.BufferGeometry(); pg.setAttribute("position", new T3.BufferAttribute(new Float32Array(T.length * 3), 3));
+      var path = new T3.Line(pg, new T3.LineBasicMaterial({ color: new T3.Color(th.accent) })); scene.add(path);
+      var cg = new T3.BufferGeometry(); cg.setAttribute("position", new T3.BufferAttribute(new Float32Array(40 * 6), 3));
+      var links = new T3.LineSegments(cg, new T3.LineBasicMaterial({ color: 0xd9622b })); scene.add(links);
+      var rover = makeRover(T3, th.accent); scene.add(rover.group);
+      return { dots: dots, path: path, links: links, rover: rover, m: new T3.Matrix4() };
+    },
+    update3d: function (h, s) {
+      var F = slFrame(s), T = slPath(), n = 0;
+      for (var i = 0; i <= F.k; i += 2) {
+        var p = F.poses[i], r = T[i].ranges;
+        for (var b = 0; b < 72; b++) { if (r[b] >= 4) continue; var a = p.h + b * 5 * Math.PI / 180; h.m.makeTranslation(p.x + r[b] * Math.cos(a), p.y + r[b] * Math.sin(a), 0.3); h.dots.setMatrixAt(n++, h.m); }
+      }
+      h.dots.count = n; h.dots.instanceMatrix.needsUpdate = true;
+      var pp = h.path.geometry.attributes.position; for (i = 0; i <= F.k; i++) pp.setXYZ(i, F.poses[i].x, F.poses[i].y, 0.03);
+      pp.needsUpdate = true; h.path.geometry.setDrawRange(0, F.k + 1);
+      var lp = h.links.geometry.attributes.position, nl = 0;
+      F.R.closeAt.forEach(function (o) { if (o.b > F.k || nl >= 40) return; var A = F.poses[o.a], B = F.poses[o.b]; lp.setXYZ(2 * nl, A.x, A.y, 0.05); lp.setXYZ(2 * nl + 1, B.x, B.y, 0.05); nl++; });
+      lp.needsUpdate = true; h.links.geometry.setDrawRange(0, 2 * nl);
+      var c = F.poses[F.k]; h.rover.group.position.set(c.x, c.y, 0); h.rover.group.rotation.z = c.h;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
