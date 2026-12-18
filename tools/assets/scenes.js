@@ -3955,5 +3955,121 @@
     }
   };
 
+  // ---- lesson 11.1: 200 robots dead reckoning down a 40 m aisle, each with its own random wheel errors ----
+  var DR_N = 200, DR_LEN = 40, DR_RACK = 1.6, DR_SNAP = 0.5, drCache = {};
+  function drRun(s) {   // snapshots every 0.5 m of where each robot really is; all their odometry says (d, 0)
+    var key = s.noise + "/" + s.bias; if (drCache[key]) return drCache[key];
+    var g = kfRng(4242), ds = 0.02, track = 0.43, sd = s.noise / 1000 * Math.sqrt(ds), right = 1 + s.bias / 100;
+    var xs = new Float64Array(DR_N), ys = new Float64Array(DR_N), hs = new Float64Array(DR_N), snaps = [];
+    function snap(d) {
+      var mx = 0, my = 0, mh = 0, i; for (i = 0; i < DR_N; i++) { mx += xs[i]; my += ys[i]; mh += hs[i]; } mx /= DR_N; my /= DR_N; mh /= DR_N;
+      var cxx = 0, cyy = 0, cxy = 0, vh = 0, touch = 0;
+      for (i = 0; i < DR_N; i++) { var dx = xs[i] - mx, dy = ys[i] - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; vh += Math.pow(hs[i] - mh, 2); if (Math.abs(ys[i]) > DR_RACK - 0.25) touch++; }
+      snaps.push({ d: d, x: Float64Array.from(xs), y: Float64Array.from(ys), h: Float64Array.from(hs), mx: mx, my: my, cxx: cxx / DR_N, cyy: cyy / DR_N, cxy: cxy / DR_N, sdh: Math.sqrt(vh / DR_N), touch: touch });
+    }
+    snap(0);
+    var steps = Math.round(DR_LEN / ds), per = Math.round(DR_SNAP / ds);
+    for (var k = 1; k <= steps; k++) {
+      for (var i = 0; i < DR_N; i++) {
+        var dl = ds + sd * g(), dr = ds * right + sd * g(), d = (dl + dr) / 2, dt = (dr - dl) / track;
+        xs[i] += d * Math.cos(hs[i] + dt / 2); ys[i] += d * Math.sin(hs[i] + dt / 2); hs[i] += dt;
+      }
+      if (k % per === 0) snap(k * ds);
+    }
+    drCache[key] = snaps; return snaps;
+  }
+  function floorLabel(T, text, th, w) {   // a word painted on the floor, w metres wide
+    var c = document.createElement("canvas"); c.width = 256; c.height = 96; var x = c.getContext("2d");
+    x.fillStyle = th.dark ? "#c9cdd3" : "#2a2f36"; x.font = "700 64px system-ui, sans-serif"; x.textAlign = "center"; x.fillText(text, 128, 72);
+    var tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
+    var m = new T.Mesh(new T.PlaneGeometry(w, w * 96 / 256), decal(new T.MeshBasicMaterial({ map: tex, transparent: true }), 3)); return m;
+  }
+  S.drift = {
+    title: "Two hundred robots, the same odometry",
+    animate: true,
+    aspect: 0.4,
+    duration: function () { return 12000; },
+    camera3d: { position: [-3.2, -4.6, 5.2], target: [2.5, 0, 0] },
+    follow: function (h) { return [h.belief.group.position.x + 2.5, 0, 0]; },
+    controls: [
+      { key: "noise", label: "random wheel error", min: 0, max: 8, step: 0.5, value: 3, unit: "mm per m", digits: 1 },
+      { key: "bias", label: "right wheel bigger by", min: 0, max: 0.3, step: 0.05, value: 0, unit: "%", digits: 2 }
+    ],
+    readout: function (s) {
+      var run = drRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "driven " + r.d.toFixed(1) + " m &nbsp; sideways sd <b>" + (100 * Math.sqrt(r.cyy)).toFixed(0) + " cm</b> &nbsp; along sd " + (100 * Math.sqrt(r.cxx)).toFixed(1) + " cm &nbsp; heading sd " +
+        (r.sdh * 180 / Math.PI).toFixed(1) + "&deg; &nbsp; touching a rack <b>" + r.touch + " of " + DR_N + "</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = drRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k], gx = 40, gw = w - gx - 16, u = gw / (DR_LEN + 2), top = 58, bot = h - 26, cy = (top + bot) / 2;
+      var v = (bot - top) / 2 / 3.4, stretch = v / u;   // sideways is drawn stretched, so the spread can be seen
+      function X(x) { return gx + (x + 1) * u; } function Y(y) { return cy - Math.max(-3.4, Math.min(3.4, y)) * v; }
+      ctx.fillStyle = th.dark ? "#3a4049" : "#d6d1c6"; ctx.fillRect(X(-1), Y(DR_RACK + 0.6), (DR_LEN + 2) * u, 0.6 * v); ctx.fillRect(X(-1), Y(-DR_RACK), (DR_LEN + 2) * u, 0.6 * v);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText("rack", X(-0.8), Y(DR_RACK + 0.6) - 4); ctx.fillText("rack", X(-0.8), Y(-DR_RACK - 0.6) + 12);
+      ctx.textAlign = "center"; for (var m = 0; m <= DR_LEN; m += 5) ctx.fillText(m + " m", X(m), bot + 16);
+      ctx.strokeStyle = th.line; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(DR_LEN), Y(0)); ctx.stroke(); ctx.setLineDash([]);
+      // each robot's path so far, faint
+      ctx.strokeStyle = th.ink; ctx.globalAlpha = 0.12; ctx.lineWidth = 1;
+      for (var i = 0; i < DR_N; i++) { ctx.beginPath(); for (var j = 0; j <= k; j++) { var q = run[j]; if (j) ctx.lineTo(X(q.x[i]), Y(q.y[i])); else ctx.moveTo(X(0), Y(0)); } ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      // ±2 sd of the sideways spread at each distance so far
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; [1, -1].forEach(function (sg) { ctx.beginPath(); for (var j = 0; j <= k; j++) { var q = run[j], yy = q.my + sg * 2 * Math.sqrt(q.cyy); if (j) ctx.lineTo(X(q.mx), Y(yy)); else ctx.moveTo(X(0), Y(yy)); } ctx.stroke(); });
+      for (var n = 0; n < DR_N; n++) {
+        var hit = Math.abs(r.y[n]) > DR_RACK - 0.25; ctx.fillStyle = hit ? "#c2412d" : th.ink;
+        ctx.beginPath(); ctx.arc(X(r.x[n]), Y(r.y[n]), 2.4, 0, 7); ctx.fill();
+      }
+      drawRoverTop(ctx, X(r.d), Y(0), 0, 7, th);
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      [["the square: where every robot's odometry says it is; dots: where each really is (red: touching a rack)", th.ink], ["the lines: two standard deviations of the sideways spread", th.accent], ["sideways distances are drawn " + stretch.toFixed(1) + " times larger than distances along the aisle", th.dim]]
+        .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], gx, 14 + 15 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(120, 60), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(DR_LEN / 2, 0, -0.006); scene.add(floor);
+      var lane = new T.Mesh(new T.PlaneGeometry(DR_LEN + 4, 2 * DR_RACK), decal(new T.MeshStandardMaterial({ color: th.dark ? 0x2e333a : 0xf2efe8, roughness: 0.95 }), 1));
+      lane.position.set(DR_LEN / 2, 0, 0); lane.receiveShadow = true; scene.add(lane);
+      var paint = decal(new T.MeshStandardMaterial({ color: 0xd9a03b, roughness: 0.7 }), 2);
+      for (var m = 0; m < DR_LEN; m += 1) { var dash = new T.Mesh(new T.PlaneGeometry(0.5, 0.04), paint); dash.position.set(m + 0.25, 0, 0.001); scene.add(dash); }
+      for (var k = 0; k <= DR_LEN; k += 5) { var lab = floorLabel(T, k + " m", th, 0.9); lab.position.set(k, -1.1, 0.002); scene.add(lab); }
+      // racks: steel uprights every 2.5 m with orange beams, on each side of the aisle
+      var steel = new T.MeshStandardMaterial({ color: 0x5b6672, metalness: 0.6, roughness: 0.4 }), beam = new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 });
+      var box = new T.MeshStandardMaterial({ color: th.dark ? 0x8a6f4e : 0xb8956a, roughness: 0.9 });
+      [-1, 1].forEach(function (side) {
+        var yIn = side * DR_RACK, yOut = side * (DR_RACK + 0.9);
+        for (var x = -1; x <= DR_LEN + 1; x += 2.5) [yIn, yOut].forEach(function (yy) {
+          var up = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 1.1), steel); up.position.set(x, yy, 0.55); up.castShadow = true; scene.add(up);
+        });
+        [0.4, 1.05].forEach(function (z) {
+          [yIn, yOut].forEach(function (yy) { var b = new T.Mesh(new T.BoxGeometry(DR_LEN + 2, 0.05, 0.07), beam); b.position.set(DR_LEN / 2, yy, z); b.castShadow = true; scene.add(b); });
+        });
+        for (var bx = 0; bx < DR_LEN; bx += 1.25) {   // boxes on the shelves
+          var c = new T.Mesh(new T.BoxGeometry(0.9, 0.7, 0.5), box); c.position.set(bx + 0.6, side * (DR_RACK + 0.45), (Math.round(bx / 1.25) % 2) ? 0.69 : 0.06 + 0.25); c.castShadow = c.receiveShadow = true; scene.add(c);
+        }
+      });
+      var belief = makeRover(T, th.accent); scene.add(belief.group);
+      var trails = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: th.dark ? 0xc9cdd3 : 0x2a2f36, transparent: true, opacity: 0.22 })); scene.add(trails);
+      var many = new T.InstancedMesh(new T.BoxGeometry(0.34, 0.26, 0.14), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), DR_N);
+      many.castShadow = true; scene.add(many);
+      return { T: T, belief: belief, many: many, trails: trails, ok: new T.Color(th.dark ? 0xaeb6c0 : 0x59606a), bad: new T.Color(0xc2412d), m: new T.Matrix4(), q: new T.Quaternion(), z: new T.Vector3(0, 0, 1), p: new T.Vector3(), sc: new T.Vector3(1, 1, 1) };
+    },
+    update3d: function (h, s) {
+      var run = drRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      var key = s.noise + "/" + s.bias;
+      if (h.key !== key) {   // every robot's path as line pieces, ordered by distance so a draw range reveals them
+        h.key = key; var pos = new Float32Array((run.length - 1) * DR_N * 6), o = 0;
+        for (var j = 1; j < run.length; j++) for (var n = 0; n < DR_N; n++) { pos.set([run[j - 1].x[n], run[j - 1].y[n], 0.004, run[j].x[n], run[j].y[n], 0.004], o); o += 6; }
+        h.trails.geometry.dispose(); h.trails.geometry = new h.T.BufferGeometry(); h.trails.geometry.setAttribute("position", new h.T.BufferAttribute(pos, 3));
+      }
+      h.trails.geometry.setDrawRange(0, 2 * DR_N * Math.round(s.t * (run.length - 1)));
+      h.belief.group.position.set(r.d, 0, 0); h.belief.wheels.forEach(function (w) { w.rotation.y = r.d / h.belief.radius; });
+      for (var i = 0; i < DR_N; i++) {
+        h.q.setFromAxisAngle(h.z, r.h[i]); h.p.set(r.x[i], r.y[i], 0.08); h.m.compose(h.p, h.q, h.sc); h.many.setMatrixAt(i, h.m);
+        h.many.setColorAt(i, Math.abs(r.y[i]) > DR_RACK - 0.25 ? h.bad : h.ok);
+      }
+      h.many.instanceMatrix.needsUpdate = true; if (h.many.instanceColor) h.many.instanceColor.needsUpdate = true;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
