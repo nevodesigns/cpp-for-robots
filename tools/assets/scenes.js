@@ -4300,8 +4300,8 @@
   function ogWalls(boxes) {
     var w = []; boxes.forEach(function (b) { w.push([b[0], b[1], b[2], b[1]], [b[2], b[1], b[2], b[3]], [b[2], b[3], b[0], b[3]], [b[0], b[3], b[0], b[1]]); }); return w;
   }
-  function ogCast(walls, x, y, ang) {   // lesson 11.3's ray casting, up to the lidar's 6 m
-    var dx = Math.cos(ang), dy = Math.sin(ang), best = 6;
+  function ogCast(walls, x, y, ang, max) {   // lesson 11.3's ray casting, up to the lidar's range (6 m unless given)
+    var dx = Math.cos(ang), dy = Math.sin(ang), best = max || 6;
     for (var i = 0; i < walls.length; i++) {
       var w = walls[i], ex = w[2] - w[0], ey = w[3] - w[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
       var fx = w[0] - x, fy = w[1] - y, t = (fx * ey - fy * ex) / den, u = (fx * dy - fy * dx) / den;
@@ -4435,6 +4435,128 @@
         var a = r.bh + b * 5 * Math.PI / 180, q = ln.geometry.attributes.position;
         q.setXYZ(0, r.bx, r.by, 0.33); q.setXYZ(1, r.bx + r.ranges[b] * Math.cos(a), r.by + r.ranges[b] * Math.sin(a), 0.33); q.needsUpdate = true;
       });
+    }
+  };
+
+  // ---- lesson 11.5: ICP lining up two scans, round by round, from a chosen starting guess ----
+  var ICP_A = { x: 1.0, y: 1.0, h: 0 }, ICP_B = { x: 1.3, y: 1.1, h: 10 * Math.PI / 180 }, icpScans = null, icpCache = {};
+  var ICP_METHODS = ["0: nearest point", "1: nearest point on the outline", "2: outline, and leave out unseen points"];
+  function icpApply(t, p) { var c = Math.cos(t.h), s = Math.sin(t.h); return { x: t.x + c * p.x - s * p.y, y: t.y + s * p.x + c * p.y }; }
+  function icpGetScans() {
+    if (icpScans) return icpScans;
+    var walls = ogWalls(OG_BOXES), gn = kfRng(5511);
+    function scan(P) { var pts = []; for (var b = 0; b < 360; b++) { var a = b * Math.PI / 180, r = ogCast(walls, P.x, P.y, P.h + a, 8); if (r >= 8) continue; r += 0.01 * gn(); pts.push({ x: r * Math.cos(a), y: r * Math.sin(a) }); } return pts; }
+    icpScans = { before: scan(ICP_A), now: scan(ICP_B) }; return icpScans;
+  }
+  function icpBestFit(a, b) {   // lesson 11.5's best_fit: centroids, one atan2, then the shift
+    var n = a.length, ax = 0, ay = 0, bx = 0, by = 0, i;
+    for (i = 0; i < n; i++) { ax += a[i].x; ay += a[i].y; bx += b[i].x; by += b[i].y; }
+    ax /= n; ay /= n; bx /= n; by /= n; var dots = 0, crs = 0;
+    for (i = 0; i < n; i++) { var px = a[i].x - ax, py = a[i].y - ay, qx = b[i].x - bx, qy = b[i].y - by; dots += px * qx + py * qy; crs += px * qy - py * qx; }
+    var ang = Math.atan2(crs, dots), c = Math.cos(ang), s = Math.sin(ang);
+    return { x: bx - (c * ax - s * ay), y: by - (s * ax + c * ay), h: ang };
+  }
+  function icpRun(s) {
+    var key = s.heading + "/" + s.shift + "/" + s.method; if (icpCache[key]) return icpCache[key];
+    var sc = icpGetScans(), before = sc.before, now = sc.now, n = before.length, i, outline = s.method >= 1, edges = s.method >= 2;
+    var joined = before.map(function (r0, k) { var r1 = before[(k + 1) % n]; return Math.hypot(r1.x - r0.x, r1.y - r0.y) < 0.2; });
+    var truth = { x: 0.3, y: 0.1, h: 10 * Math.PI / 180 }, guess = { x: truth.x + s.shift, y: truth.y, h: truth.h + s.heading * Math.PI / 180 }, out = [];
+    function pairUp(g) {
+      var pairs = [], total = 0, used = 0;
+      now.forEach(function (p) {
+        var q = icpApply(g, p), best = 1e9, nx = 0, ny = 0, edge = false;
+        for (var k = 0; k < n; k++) {
+          var r0 = before[k], r1 = before[(k + 1) % n], ex = r1.x - r0.x, ey = r1.y - r0.y, t = 0;
+          if (outline && joined[k]) t = Math.max(0, Math.min(1, ((q.x - r0.x) * ex + (q.y - r0.y) * ey) / (ex * ex + ey * ey)));
+          var x = r0.x + t * ex, y = r0.y + t * ey, d = Math.hypot(q.x - x, q.y - y);
+          if (d < best) { best = d; nx = x; ny = y; edge = !joined[k] || (t === 0 && !joined[(k + n - 1) % n]) || (t === 1 && !joined[(k + 1) % n]); }
+        }
+        var use = best < 0.3 && !(edges && edge);
+        pairs.push({ p: p, q: q, r: { x: nx, y: ny }, use: use }); if (use) { used++; total += best; }
+      });
+      return { pairs: pairs, used: used, gap: total / Math.max(1, used) };
+    }
+    for (var it = 0; it <= 50; it++) {
+      var P = pairUp(guess);
+      out.push({ it: it, g: guess, pairs: P.pairs, used: P.used, gap: P.gap });
+      if (it === 50) break;
+      var from = [], to = []; P.pairs.forEach(function (o) { if (o.use) { from.push(o.p); to.push(o.r); } });
+      var next = icpBestFit(from, to), ch = Math.hypot(next.x - guess.x, next.y - guess.y) + Math.abs(next.h - guess.h);
+      guess = next; if (ch < 1e-5) { out.push({ it: it + 1, g: guess, pairs: pairUp(guess).pairs, used: P.used, gap: P.gap, done: true }); break; }
+    }
+    out.forEach(function (o) { if (o.done) { var Q = pairUp(o.g); o.pairs = Q.pairs; o.used = Q.used; o.gap = Q.gap; } });
+    out.truth = truth; icpCache[key] = out; return out;
+  }
+  function icpFrame(s) { var run = icpRun(s); return { run: run, r: run[Math.min(run.length - 1, Math.round(s.t * 50))] }; }
+  S.icp = {
+    title: "Lining up two scans, one round at a time",
+    animate: true,
+    aspect: 0.68,
+    duration: function () { return 14000; },
+    camera3d: { position: [3, -3.4, 6.4], target: [3, 2.3, 0] },
+    controls: [
+      { key: "heading", label: "starting guess: turn wrong by", min: -60, max: 60, step: 5, value: 20, unit: "°" },
+      { key: "shift", label: "starting guess: forward wrong by", min: 0, max: 0.6, step: 0.05, value: 0.2, unit: "m", digits: 2 },
+      { key: "method", label: "pairing method (0, 1 or 2)", min: 0, max: 2, step: 1, value: 2 }
+    ],
+    readout: function (s) {
+      var F = icpFrame(s), r = F.r, T = F.run.truth, last = F.run[F.run.length - 1];
+      var ok = Math.hypot(last.g.x - T.x, last.g.y - T.y) < 0.02 && Math.abs(last.g.h - T.h) < 0.5 * Math.PI / 180;
+      return ICP_METHODS[s.method] + " &nbsp; round <b>" + r.it + "</b>" + (r === last ? (last.it >= 50 ? " (the limit)" : " (settled)") : "") + " &nbsp; paired <b>" + r.used + "</b> of " + r.pairs.length +
+        " &nbsp; mean gap <b>" + (100 * r.gap).toFixed(1) + " cm</b><br>move (" + r.g.x.toFixed(3) + ", " + r.g.y.toFixed(3) + ") turned " + (r.g.h * 180 / Math.PI).toFixed(2) + "° &nbsp; the true move (0.300, 0.100) turned 10.00°" +
+        (r === last ? (ok ? " &nbsp; <b>right</b>" : " &nbsp; <b>wrong</b>") : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var F = icpFrame(s), r = F.r, sc = icpGetScans(), lw = Math.round(w * 0.72), R = drawRoom(ctx, lw, h, th), X = R.X, Y = R.Y;
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      OG_BOXES.slice(1).forEach(function (b) { ctx.strokeRect(X(b[0]), Y(b[3]), (b[2] - b[0]) * R.u, (b[3] - b[1]) * R.u); });
+      ctx.setLineDash([]);
+      function W(p) { return icpApply(ICP_A, p); }   // from the first pose's frame to the room
+      var n = sc.before.length;
+      if (s.method >= 1) { ctx.strokeStyle = th.accent; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.5; for (var k = 0; k < n; k++) { var a = sc.before[k], b = sc.before[(k + 1) % n]; if (Math.hypot(b.x - a.x, b.y - a.y) >= 0.2) continue; var A = W(a), B = W(b); ctx.beginPath(); ctx.moveTo(X(A.x), Y(A.y)); ctx.lineTo(X(B.x), Y(B.y)); ctx.stroke(); } ctx.globalAlpha = 1; }
+      ctx.fillStyle = th.accent; sc.before.forEach(function (p) { var A = W(p); ctx.fillRect(X(A.x) - 1.5, Y(A.y) - 1.5, 3, 3); });
+      ctx.lineWidth = 1; ctx.strokeStyle = th.ink; ctx.globalAlpha = 0.5;
+      r.pairs.forEach(function (o, i) { if (!o.use || i % 2) return; var A = W(o.q), B = W(o.r); ctx.beginPath(); ctx.moveTo(X(A.x), Y(A.y)); ctx.lineTo(X(B.x), Y(B.y)); ctx.stroke(); });
+      ctx.globalAlpha = 1;
+      r.pairs.forEach(function (o) { var A = W(o.q); if (o.use) { ctx.fillStyle = "#c2412d"; ctx.fillRect(X(A.x) - 1.5, Y(A.y) - 1.5, 3, 3); } else { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 1; ctx.strokeRect(X(A.x) - 2.5, Y(A.y) - 2.5, 5, 5); } });
+      var rs = Math.max(7, R.u * 0.12), G = icpApply(ICP_A, { x: r.g.x, y: r.g.y });
+      ctx.fillStyle = "#2a2f36"; ctx.beginPath(); ctx.arc(X(ICP_A.x), Y(ICP_A.y), rs * 1.4, 0, 7); ctx.fill();
+      drawRoverTop(ctx, X(ICP_A.x), Y(ICP_A.y), ICP_A.h, rs, th);
+      ctx.globalAlpha = 0.6; ctx.fillStyle = "#c2412d"; ctx.beginPath(); ctx.arc(X(G.x), Y(G.y), rs * 1.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      drawRoverTop(ctx, X(G.x), Y(G.y), ICP_A.h + r.g.h, rs, th);
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      var lx = X(6) + 0.35 * R.u, ly = Y(5) + 6;
+      [["green: the first", th.accent], ["scan, from the", th.accent], ["robot on the dark", th.accent], ["disc" + (s.method >= 1 ? ", with its" : ""), th.accent], [s.method >= 1 ? "outline" : "", th.accent], ["", th.ink], ["red: the second", "#c2412d"], ["scan, placed by the", "#c2412d"], ["current guess (the", "#c2412d"], ["robot on the red", "#c2412d"], ["disc)", "#c2412d"], ["", th.ink], ["grey lines: pairs", th.ink], ["(every other one)", th.ink], ["", th.ink], ["orange squares:", "#d9622b"], ["points left out", "#d9622b"], ["", th.ink], ["dashed: furniture", th.dim]]
+        .forEach(function (l, i) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * i); });
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var wood = new T.MeshStandardMaterial({ color: th.dark ? 0x6b5a46 : 0xa88d6a, roughness: 0.8 });
+      var cab = new T.Mesh(new T.BoxGeometry(1.0, 0.6, 1.0), wood); cab.position.set(3, 4.7, 0.5); cab.castShadow = cab.receiveShadow = true; scene.add(cab);
+      var top = new T.Mesh(new T.BoxGeometry(0.8, 0.6, 0.04), wood); top.position.set(4.4, 2.3, 0.72); top.castShadow = true; scene.add(top);
+      [[4.04, 2.04], [4.76, 2.04], [4.04, 2.56], [4.76, 2.56]].forEach(function (p) { var leg = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.7), wood); leg.position.set(p[0], p[1], 0.35); leg.castShadow = true; scene.add(leg); });
+      var skirt = new T.Mesh(new T.BoxGeometry(0.8, 0.6, 0.3), new T.MeshStandardMaterial({ color: th.dark ? 0x4e4236 : 0x8a7352, roughness: 0.9 })); skirt.position.set(4.4, 2.3, 0.15); scene.add(skirt);
+      var pillar = new T.Mesh(new T.BoxGeometry(0.3, 0.3, 1.4), new T.MeshStandardMaterial({ color: th.dark ? 0x5b616a : 0xbdb8ae, roughness: 0.9 })); pillar.position.set(1.95, 3.05, 0.7); pillar.castShadow = pillar.receiveShadow = true; scene.add(pillar);
+      var sc = icpGetScans(), dot = new T.SphereGeometry(0.022, 8, 6);
+      var first = new T.InstancedMesh(dot, new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.4 }), sc.before.length);
+      var m = new T.Matrix4();
+      sc.before.forEach(function (p, i) { var A = icpApply(ICP_A, p); m.makeTranslation(A.x, A.y, 0.33); first.setMatrixAt(i, m); }); scene.add(first);
+      var second = new T.InstancedMesh(dot, new T.MeshStandardMaterial({ color: 0xc2412d, emissive: 0xc2412d, emissiveIntensity: 0.4 }), sc.now.length); scene.add(second);
+      var lg = new T.BufferGeometry(); lg.setAttribute("position", new T.BufferAttribute(new Float32Array(sc.now.length * 6), 3));
+      var links = new T.LineSegments(lg, new T.LineBasicMaterial({ color: th.dark ? 0xdddddd : 0x333333, transparent: true, opacity: 0.5 })); scene.add(links);
+      var rover = makeRover(T, th.accent), ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (o) { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; o.material.depthWrite = false; o.material.color = new T.Color(0xc2412d); } o.castShadow = false; });
+      rover.group.position.set(ICP_A.x, ICP_A.y, 0); rover.group.rotation.z = ICP_A.h; scene.add(rover.group); scene.add(ghost.group);
+      return { second: second, links: links, ghost: ghost, m: m, far: new T.Matrix4().makeTranslation(0, 0, -50) };
+    },
+    update3d: function (h, s) {
+      var r = icpFrame(s).r, pos = h.links.geometry.attributes.position, nl = 0;
+      r.pairs.forEach(function (o, i) {
+        var A = icpApply(ICP_A, o.q); h.m.makeTranslation(A.x, A.y, 0.33); h.second.setMatrixAt(i, h.m);
+        if (o.use) { var B = icpApply(ICP_A, o.r); pos.setXYZ(2 * nl, A.x, A.y, 0.33); pos.setXYZ(2 * nl + 1, B.x, B.y, 0.33); nl++; }
+      });
+      h.second.instanceMatrix.needsUpdate = true; h.links.geometry.setDrawRange(0, 2 * nl); pos.needsUpdate = true;
+      var G = icpApply(ICP_A, { x: r.g.x, y: r.g.y }); h.ghost.group.position.set(G.x, G.y, 0.002); h.ghost.group.rotation.z = ICP_A.h + r.g.h;
     }
   };
 
