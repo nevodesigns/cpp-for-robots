@@ -4191,5 +4191,109 @@
     }
   };
 
+  // ---- lesson 11.3: Monte Carlo localisation in the room, with a cabinet to break its symmetry ----
+  var PF_WALLS = [[0, 0, 6, 0], [6, 0, 6, 5], [6, 5, 0, 5], [0, 5, 0, 0], [2.5, 4.4, 3.5, 4.4], [3.5, 4.4, 3.5, 5], [2.5, 5, 2.5, 4.4]], PF_BEAMS = 9, PF_STEPS = 45, pfCache = {};
+  function pfCast(x, y, ang) {   // lesson 11.3's ray casting, with the 2D cross product
+    var dx = Math.cos(ang), dy = Math.sin(ang), best = 10;
+    for (var i = 0; i < PF_WALLS.length; i++) {
+      var w = PF_WALLS[i], ex = w[2] - w[0], ey = w[3] - w[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
+      var fx = w[0] - x, fy = w[1] - y, t = (fx * ey - fy * ex) / den, u = (fx * dy - fy * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+    }
+    return best;
+  }
+  function pfFree(x, y) { return !(x < 0.2 || x > 5.8 || y < 0.2 || y > 4.8) && !(x > 2.3 && x < 3.7 && y > 4.2); }
+  function pfRun(s) {
+    var key = s.count + "/" + s.sd + "/" + s.seed; if (pfCache[key]) return pfCache[key];
+    var n = s.count, gn = kfRng(1000 + 77 * s.seed), seedU = 987654321 + 131 * s.seed;
+    function uni() { seedU |= 0; seedU = seedU + 0x6D2B79F5 | 0; var t = Math.imul(seedU ^ seedU >>> 15, 1 | seedU); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    var px = new Float64Array(n), py = new Float64Array(n), ph = new Float64Array(n), lw = new Float64Array(n), w = new Float64Array(n), k = 0;
+    while (k < n) { var x = 6 * uni(), y = 5 * uni(); if (pfFree(x, y)) { px[k] = x; py[k] = y; ph[k] = Math.PI * (2 * uni() - 1); k++; } }
+    var tr = { x: 1, y: 2.5, h: Math.PI }, out = [], model = s.sd;
+    function wrap(a) { return a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); }
+    function record(step, scan) {
+      var near = 0, mir = 0, mx = 0, my = 0, ms = 0, mc = 0, i;
+      for (i = 0; i < n; i++) {
+        mx += px[i]; my += py[i]; ms += Math.sin(ph[i]); mc += Math.cos(ph[i]);
+        if (Math.hypot(px[i] - tr.x, py[i] - tr.y) < 0.5 && Math.abs(wrap(ph[i] - tr.h)) < 0.5) near++;
+        if (Math.hypot(px[i] - (6 - tr.x), py[i] - (5 - tr.y)) < 0.5 && Math.abs(wrap(ph[i] - tr.h - Math.PI)) < 0.5) mir++;
+      }
+      mx /= n; my /= n; var sp = 0; for (i = 0; i < n; i++) sp += Math.pow(px[i] - mx, 2) + Math.pow(py[i] - my, 2);
+      out.push({ step: step, tx: tr.x, ty: tr.y, th: tr.h, scan: scan, x: Float32Array.from(px), y: Float32Array.from(py), h: Float32Array.from(ph), near: near, mir: mir, mx: mx, my: my, mh: Math.atan2(ms, mc), spread: Math.sqrt(sp / n) });
+    }
+    record(0, null);
+    for (var step = 1; step <= PF_STEPS; step++) {
+      var fwd = step > 15 ? 0.1 : 0, turn = step > 3 && step <= 15 ? 15 * Math.PI / 180 : 0;
+      tr.h += turn * (1 + 0.02 * gn()); var mv = fwd * (1 + 0.02 * gn()); tr.x += mv * Math.cos(tr.h); tr.y += mv * Math.sin(tr.h);
+      for (var i = 0; i < n; i++) { ph[i] += turn + (0.02 * turn + 0.01) * gn(); var d = fwd + (0.05 * fwd + 0.01) * gn(); px[i] += d * Math.cos(ph[i]); py[i] += d * Math.sin(ph[i]); }
+      var scan = []; for (var b = 0; b < PF_BEAMS; b++) scan.push(pfCast(tr.x, tr.y, tr.h - Math.PI / 2 + Math.PI * b / (PF_BEAMS - 1)) + 0.05 * gn());
+      var best = -1e300;
+      for (i = 0; i < n; i++) {
+        var l = -1e9;
+        if (pfFree(px[i], py[i])) { l = 0; for (b = 0; b < PF_BEAMS; b++) { var e = scan[b] - pfCast(px[i], py[i], ph[i] - Math.PI / 2 + Math.PI * b / (PF_BEAMS - 1)); l -= e * e / (2 * model * model); } }
+        lw[i] = l; if (l > best) best = l;
+      }
+      var tot = 0; for (i = 0; i < n; i++) { w[i] = Math.exp(lw[i] - best); tot += w[i]; }
+      var nx = new Float64Array(n), ny = new Float64Array(n), nh = new Float64Array(n), ptr = uni() * tot / n, run = w[0], j = 0;
+      for (var m = 0; m < n; m++) { while (run < ptr && j < n - 1) run += w[++j]; nx[m] = px[j]; ny[m] = py[j]; nh[m] = ph[j]; ptr += tot / n; }
+      px = nx; py = ny; ph = nh; record(step, scan);
+    }
+    pfCache[key] = out; return out;
+  }
+  S.particles = {
+    title: "Thousands of guesses, one room",
+    animate: true,
+    aspect: 0.68,
+    duration: function () { return 15000; },
+    camera3d: { position: [3, -3.4, 6.2], target: [3, 2.3, 0] },
+    controls: [
+      { key: "count", label: "particles", min: 500, max: 5000, step: 500, value: 3000 },
+      { key: "sd", label: "sensor model σ", min: 0.05, max: 1, step: 0.05, value: 0.5, unit: "m", digits: 2 },
+      { key: "seed", label: "random seed (try your luck)", min: 1, max: 20, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var run = pfRun(s), r = run[Math.round(s.t * (run.length - 1))], phase = r.step === 0 ? "switched on" : r.step <= 3 ? "standing still" : r.step <= 15 ? "turning round" : "driving";
+      return "step " + r.step + " (" + phase + ") &nbsp; near the truth <b>" + r.near + "</b> &nbsp; near its mirror image <b>" + r.mir + "</b> of " + s.count +
+        " &nbsp; average " + (100 * Math.hypot(r.mx - r.tx, r.my - r.ty)).toFixed(0) + " cm out &nbsp; spread " + (100 * r.spread).toFixed(0) + " cm";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = pfRun(s), r = run[Math.round(s.t * (run.length - 1))], lw = Math.round(w * 0.74), R = drawRoom(ctx, lw, h, th), X = R.X, Y = R.Y;
+      ctx.fillStyle = th.dark ? "#4a5058" : "#cac5ba"; ctx.fillRect(X(2.5), Y(5), R.u, 0.6 * R.u); ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center"; ctx.fillText("cabinet", X(3), Y(4.65) + 4);
+      if (r.scan) { ctx.strokeStyle = "#c2412d"; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.2; for (var b = 0; b < PF_BEAMS; b++) { var a = r.th - Math.PI / 2 + Math.PI * b / (PF_BEAMS - 1); ctx.beginPath(); ctx.moveTo(X(r.tx), Y(r.ty)); ctx.lineTo(X(r.tx + r.scan[b] * Math.cos(a)), Y(r.ty + r.scan[b] * Math.sin(a))); ctx.stroke(); } ctx.globalAlpha = 1; }
+      ctx.fillStyle = th.accent; ctx.strokeStyle = th.accent; ctx.globalAlpha = 0.45; ctx.lineWidth = 1;
+      var tick = 0.12 * R.u;
+      for (var i = 0; i < r.x.length; i++) { var x = X(r.x[i]), y = Y(r.y[i]); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); if (i % 6 === 0) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + tick * Math.cos(r.h[i]), y - tick * Math.sin(r.h[i])); ctx.stroke(); } }
+      ctx.globalAlpha = 1;
+      drawRoverTop(ctx, X(r.tx), Y(r.ty), r.th, Math.max(8, R.u * 0.16), th);
+      if (r.spread < 0.5) { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(r.mx), Y(r.my), 7, 0, 7); ctx.stroke(); }
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      var lx = X(6) + 22, ly = Y(5) + 6;
+      [["the robot and", th.ink], ["its lidar's 9 beams", th.ink], ["", th.ink], ["green: particles,", th.accent], ["each one a guess", th.accent], ["at the pose (ticks", th.accent], ["show heading)", th.accent], ["", th.ink], ["orange ring: their", "#d9622b"], ["average, once they", "#d9622b"], ["form one clump", "#d9622b"]]
+        .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var cab = new T.Mesh(new T.BoxGeometry(1.0, 0.6, 1.0), new T.MeshStandardMaterial({ color: th.dark ? 0x6b5a46 : 0xa88d6a, roughness: 0.8 }));
+      cab.position.set(3, 4.7, 0.5); cab.castShadow = cab.receiveShadow = true; scene.add(cab);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var cone = new T.ConeGeometry(0.035, 0.14, 8); cone.rotateZ(-Math.PI / 2);
+      var many = new T.InstancedMesh(cone, new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.5 }), 5000); scene.add(many);
+      var beams = [], mat = new T.LineBasicMaterial({ color: 0xc2412d });
+      for (var b = 0; b < PF_BEAMS; b++) { var g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3)); var l = new T.Line(g, mat); scene.add(l); beams.push(l); }
+      return { rover: rover, many: many, beams: beams, m: new T.Matrix4(), q: new T.Quaternion(), z: new T.Vector3(0, 0, 1), p: new T.Vector3(), one: new T.Vector3(1, 1, 1) };
+    },
+    update3d: function (h, s) {
+      var run = pfRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.rover.group.position.set(r.tx, r.ty, 0); h.rover.group.rotation.z = r.th;
+      h.many.count = r.x.length;
+      for (var i = 0; i < r.x.length; i++) { h.q.setFromAxisAngle(h.z, r.h[i]); h.p.set(r.x[i], r.y[i], 0.05); h.m.compose(h.p, h.q, h.one); h.many.setMatrixAt(i, h.m); }
+      h.many.instanceMatrix.needsUpdate = true;
+      h.beams.forEach(function (l, b) {
+        l.visible = !!r.scan; if (!r.scan) return; var a = r.th - Math.PI / 2 + Math.PI * b / (PF_BEAMS - 1), p = l.geometry.attributes.position;
+        p.setXYZ(0, r.tx, r.ty, 0.33); p.setXYZ(1, r.tx + r.scan[b] * Math.cos(a), r.ty + r.scan[b] * Math.sin(a), 0.33); p.needsUpdate = true;
+      });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
