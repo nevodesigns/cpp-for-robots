@@ -3419,5 +3419,87 @@
     }
   };
 
+  // ---- lesson 10.1: noise and bias, readings of a wall 2 m away piling into a histogram ----
+  var NZ_COUNT = 300, NZ_MAXN = 64, NZ_Z = (function () {   // fixed standard normal numbers, so the demo repeats
+    var a = 1234567, out = [];
+    function rnd() { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    for (var i = 0; i < NZ_COUNT * NZ_MAXN; i++) { var u = rnd() || 1e-12, v = rnd(); out.push(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)); }
+    return out;
+  })();
+  function nzReadings(s) {   // each shown reading is the average of n raw readings
+    var out = [];
+    for (var i = 0; i < NZ_COUNT; i++) {
+      var sum = 0; for (var k = 0; k < s.n; k++) sum += NZ_Z[i * NZ_MAXN + k];
+      out.push(2 + s.bias / 100 + s.sigma / 100 * sum / s.n);
+    }
+    return out;
+  }
+  function nzStats(r, k) {
+    var m = 0, v = 0; for (var i = 0; i < k; i++) m += r[i]; m /= k;
+    for (var j = 0; j < k; j++) v += (r[j] - m) * (r[j] - m);
+    return { m: m, sd: k > 1 ? Math.sqrt(v / (k - 1)) : 0 };
+  }
+  S.noise = {
+    title: "Where the sensor thinks the wall is",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 6000; },
+    camera3d: { position: [-0.9, -1.6, 1.3], target: [2.2, 0, 0.2] },
+    controls: [
+      { key: "sigma", label: "noise, σ", min: 1, max: 10, step: 1, value: 5, unit: "cm" },
+      { key: "bias", label: "bias", min: -5, max: 5, step: 1, value: 3, unit: "cm" },
+      { key: "n", label: "readings averaged into each dot", min: 1, max: 64, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var r = nzReadings(s), k = Math.max(1, Math.round(s.t * NZ_COUNT)), st = nzStats(r, k);
+      return k + " readings &nbsp; mean <b>" + st.m.toFixed(3) + " m</b> (" + (st.m >= 2 ? "+" : "") + (100 * (st.m - 2)).toFixed(1) + " cm from the truth) &nbsp; standard deviation <b>" +
+        (100 * st.sd).toFixed(2) + " cm</b> &nbsp; σ / √n = " + (s.sigma / Math.sqrt(s.n)).toFixed(2) + " cm";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var r = nzReadings(s), k = Math.max(1, Math.round(s.t * NZ_COUNT)), st = nzStats(r, k);
+      var gx = 40, gy = 20, gw = w - gx - 16, gh = h - 56, lo = 1.75, hi = 2.25, bw = 0.005, bins = Math.round((hi - lo) / bw), count = [];
+      function X(d) { return gx + (d - lo) / (hi - lo) * gw; }
+      for (var b = 0; b < bins; b++) count.push(0);
+      for (var i = 0; i < k; i++) { var bi = Math.floor((r[i] - lo) / bw); if (bi >= 0 && bi < bins) count[bi]++; }
+      var top = Math.max(12, Math.max.apply(null, count) * 1.35); function Y(c) { return gy + gh - c / top * gh; }
+      ctx.fillStyle = th.dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"; ctx.fillRect(X(st.m - st.sd), gy, X(st.m + st.sd) - X(st.m - st.sd), gh);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var d = 1.8; d <= 2.21; d += 0.1) ctx.fillText(d.toFixed(1) + " m", X(d), gy + gh + 14);
+      ctx.fillText("what the sensor reads", gx + gw / 2, h - 8);
+      ctx.fillStyle = th.accent; for (var c = 0; c < bins; c++) if (count[c]) ctx.fillRect(X(lo + c * bw) + 1, Y(count[c]), gw / bins - 2, gy + gh - Y(count[c]));
+      // the bell curve the readings should fill, for this noise, bias and n
+      var sd = s.sigma / 100 / Math.sqrt(s.n), mu = 2 + s.bias / 100;
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (var q = 0; q <= 200; q++) { var x = lo + (hi - lo) * q / 200, pdf = Math.exp(-0.5 * Math.pow((x - mu) / sd, 2)) / (sd * Math.sqrt(2 * Math.PI)), yy = Y(Math.min(top, pdf * bw * k)); if (q) ctx.lineTo(X(x), yy); else ctx.moveTo(X(x), yy); }
+      ctx.stroke();
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = "#c2412d"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(2), gy); ctx.lineTo(X(2), gy + gh); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.ink; ctx.beginPath(); ctx.moveTo(X(st.m), gy); ctx.lineTo(X(st.m), gy + gh); ctx.stroke();
+      ctx.textAlign = "left"; ctx.fillStyle = "#c2412d"; ctx.fillText("red dashed: the wall, 2 m", gx + 6, gy + 14);
+      ctx.fillStyle = th.ink; ctx.fillText("solid: the mean; shaded: one standard deviation each side; curve: the bell they fill", gx + 6, gy + 28);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 3));
+      var wallX = LP_X0 + OB_NOSE + 2;   // the track's marks measure the nose
+      var wall = new T.Mesh(new T.BoxGeometry(0.12, 2.4, 0.8), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95, transparent: true, opacity: 0.55 }));
+      wall.position.set(wallX + 0.06, 0, 0.4); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var rover = makeRover(T, th.accent); rover.group.position.x = LP_X0; scene.add(rover.group);
+      var beam = new T.Mesh(new T.ConeGeometry(0.35, 2, 40, 1, true), new T.MeshBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.08, depthWrite: false, side: T.DoubleSide }));
+      beam.rotation.z = Math.PI / 2; beam.position.set(LP_X0 + OB_NOSE + 1, 0, 0.2); scene.add(beam);
+      var dots = new T.InstancedMesh(new T.SphereGeometry(0.012, 10, 8), new T.MeshStandardMaterial({ color: new T.Color(th.accent), roughness: 0.4 }), NZ_COUNT);
+      scene.add(dots);
+      var mean = new T.Mesh(new T.PlaneGeometry(0.6, 0.6), new T.MeshBasicMaterial({ color: th.dark ? 0xe8eaed : 0x17191c, transparent: true, opacity: 0.25, side: T.DoubleSide, depthWrite: false }));
+      mean.rotation.y = Math.PI / 2; scene.add(mean);
+      var spread = []; for (var i = 0; i < NZ_COUNT; i++) spread.push([NZ_Z[(i * 7919) % NZ_Z.length] * 0.08, NZ_Z[(i * 104729) % NZ_Z.length] * 0.08]);
+      return { dots: dots, mean: mean, spread: spread, m4: new T.Matrix4() };
+    },
+    update3d: function (h, s) {
+      var r = nzReadings(s), k = Math.max(1, Math.round(s.t * NZ_COUNT)), st = nzStats(r, k);
+      for (var i = 0; i < k; i++) { h.m4.makeTranslation(LP_X0 + OB_NOSE + r[i], h.spread[i][0], 0.2 + h.spread[i][1]); h.dots.setMatrixAt(i, h.m4); }
+      h.dots.count = k; h.dots.instanceMatrix.needsUpdate = true;
+      h.mean.position.set(LP_X0 + OB_NOSE + st.m, 0, 0.2);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
