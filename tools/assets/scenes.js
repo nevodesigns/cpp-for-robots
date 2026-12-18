@@ -5821,5 +5821,156 @@
     }
   };
 
+  // ---- lesson 13.4: safety layers between the planner and the motors ----
+  // sfRun repeats the lesson's program tick by tick (20 a second, 23 s): the planner's bugs, the
+  // watchdog, the guard, the smoother, the collision monitor and the e-stop latch in the lesson's
+  // order (or the e-stop before the smoother), the motor board with its own 0.2 s timeout, and the
+  // variants of the tasks: a closed loop smoother, a slow zone that caps rather than scales.
+  var SF_DT = 0.05, SF_N = 461, SF_PERSON = 4.8;
+  function sfRun(o) {   // o: timeout, estopFirst, closed, cap
+    var key = [o.timeout, o.estopFirst, o.closed, o.cap].join("|"); if (!sfRun.c) sfRun.c = {}; if (sfRun.c[key]) return sfRun.c[key];
+    var wdLast = { v: 0, w: 0 }, wdT = -1e9, smOut = 0, latched = false, bv = 0, bTarget = 0, bLast = 0, x = 0, out = [];
+    function r2(v) { return Math.round(v * 1e9) / 1e9; }
+    for (var k = 0; k < SF_N; k++) {
+      var t = k * SF_DT, near = (t >= 9.0 && t < 13.0) ? SF_PERSON - x : 1e9, pressed = t >= 15.0 && t < 16.0, reset = t >= 18.0 && t < 18.1;
+      var plan = 0.5; if (t >= 2.0 && t < 2.5) plan = 3.0; if (t >= 4.0 && t < 4.2) plan = NaN; if (t >= 6.0 && t < 7.5) plan = null;
+      var alive = t < 21.0, acts = [], sent = null, layers = { watchdog: 0, guard: 0, smoother: 0, collision: 0, estop: 0, board: 0 };
+      if (alive) {
+        if (plan !== null) { wdLast = { v: plan }; wdT = t; }
+        var c = wdLast.v;
+        if (t - wdT > o.timeout) { acts.push("watchdog: no command for " + Math.floor((t - wdT) * 1000 + 0.5) + " ms"); c = 0; layers.watchdog = 1; }
+        // the guard
+        if (!isFinite(c)) { acts.push("guard: not a number"); c = 0; layers.guard = 1; }
+        else { var cl = Math.min(0.5, Math.max(-0.5, c)); if (cl !== c) { acts.push("guard: limited to " + cl.toFixed(2) + " m/s"); layers.guard = 1; } c = cl; }
+        var estop = function (c) {
+          if (pressed) latched = true;
+          if (latched && reset && !pressed) latched = false;
+          if (latched) { acts.push("e-stop: " + (pressed ? "pressed" : "latched until reset")); layers.estop = 1; return 0; }
+          return c;
+        };
+        if (o.estopFirst) c = estop(c);
+        var base = o.closed ? bv : smOut, sv = Math.min(base + 0.5 * SF_DT, Math.max(base - 1.0 * SF_DT, c));
+        if (Math.abs(sv - c) > 1e-9) { acts.push("smoother: ramping"); layers.smoother = 1; }
+        smOut = sv; c = sv;
+        if (c > 0) {
+          if (near < 0.4) { acts.push("collision: stop zone"); c = 0; layers.collision = 1; }
+          else if (near < 1.0) {
+            if (!o.cap) { acts.push("collision: slow zone"); c = c * 0.4; layers.collision = 1; }
+            else if (c > 0.5 * 0.4) { acts.push("collision: slow zone"); c = 0.5 * 0.4; layers.collision = 1; }
+          }
+        }
+        if (!o.estopFirst) c = estop(c);
+        sent = c; bTarget = c; bLast = t;
+      }
+      var timedOut = t - bLast > 0.2, want = timedOut ? 0 : bTarget;
+      bv = Math.min(bv + 2.0 * SF_DT, Math.max(bv - 2.0 * SF_DT, want));
+      if (timedOut) { acts.push("motor board: no command for " + Math.floor((t - bLast) * 1000 + 0.5) + " ms"); layers.board = 1; }
+      out.push({ t: t, plan: plan, sent: sent, v: bv, x: x, acted: acts.join("; "), layers: layers, near: near < 1e8 ? near : null, latched: latched });
+      x += bv * SF_DT;
+    }
+    sfRun.c[key] = out; return out;
+  }
+  function sfTable(run) {   // the program's printout, to check the port against it
+    var lines = ["    t  planner  sent   speed     x  what acted"], last = null;
+    function f(v, w) { var s = v.toFixed(2); while (s.length < w) s = " " + s; return s; }
+    function pad(s, w) { while (s.length < w) s = " " + s; return s; }
+    run.forEach(function (r, k) {
+      var plan = r.plan === null ? pad("-", 7) : (isNaN(r.plan) ? pad("nan", 7) : f(r.plan, 7));
+      var key = (r.plan === null ? "-" : (isNaN(r.plan) ? "nan" : r.plan.toFixed(6))) + "|" + r.acted.split(" for ")[0];
+      if (key !== last || k % 40 === 0) {
+        lines.push(f(r.t, 5) + "  " + plan + "  " + (r.sent === null ? pad("-", 5) : f(r.sent, 5)) + "  " + f(r.v, 5) + "  " + f(r.x, 5) + "  " + r.acted);
+        last = key;
+      }
+    });
+    return lines.join("\n");
+  }
+  var SF_ROWS = [["planner", null], ["watchdog", "watchdog"], ["guard", "guard"], ["smoother", "smoother"], ["collision", "collision"], ["e-stop", "estop"], ["motor board", "board"]];
+  function sfAt(s) { var o = { timeout: s.timeout, estopFirst: s.estop, closed: s.closed, cap: s.cap }, run = sfRun(o), k = Math.min(SF_N - 1, Math.floor(s.t * (SF_N - 1) + 1e-9)); return { run: run, r: run[k], k: k }; }
+  S.safety = {
+    title: "Safety layers: what each one did, and when",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 23000 / 2; },
+    camera3d: { position: [1.0, -3.2, 2.2], target: [3.6, 0, 0.3] },
+    zoom: [1.2, 16],
+    controls: [
+      { key: "timeout", label: "watchdog timeout", min: 0.25, max: 2.0, step: 0.25, value: 0.5, digits: 2, unit: "s" },
+      { key: "estop", label: "e-stop (0 last, 1 before the smoother)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "closed", label: "smoother starts from (0 its last output, 1 the measured speed)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "cap", label: "slow zone (0 scales by 0.4, 1 caps at 0.2 m/s)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var A = sfAt(s), r = A.r;
+      return "t = " + r.t.toFixed(2) + " s &nbsp; planner <b>" + (r.plan === null ? "silent" : (isNaN(r.plan) ? "NaN" : r.plan.toFixed(2))) + "</b> &nbsp; sent <b>" + (r.sent === null ? "nothing (computer frozen)" : r.sent.toFixed(2)) + "</b> &nbsp; wheels <b>" + r.v.toFixed(2) + " m/s</b> &nbsp; x " + r.x.toFixed(2) + " m" + (r.acted ? " &nbsp; " + r.acted : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = sfAt(s), run = A.run, r = A.r, lx = 92, gw = w - lx - 12, top = 12, rowH = Math.min(22, (h * 0.62 - top) / SF_ROWS.length);
+      function TX(t) { return lx + t / 23 * gw; }
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+      SF_ROWS.forEach(function (row, i) {
+        var y = top + i * rowH;
+        ctx.fillStyle = th.dim; ctx.fillText(row[0], lx - 8, y + rowH / 2);
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(lx, y + 2, gw, rowH - 4);
+        for (var k = 0; k <= A.k; k++) {
+          var q = run[k], on = row[1] ? q.layers[row[1]] : (q.plan === null || (q.plan !== null && (isNaN(q.plan) || q.plan > 0.5)));
+          if (on) { ctx.fillStyle = row[1] ? (row[1] === "smoother" ? "#c98a12" : "#c2412d") : th.dim; ctx.fillRect(TX(q.t), y + 3, Math.max(1, TX(SF_DT) - TX(0)), rowH - 6); }
+        }
+      });
+      // speed against time: what was sent, and what the wheels did
+      var gy = top + SF_ROWS.length * rowH + 10, gh = h * 0.95 - gy - 50;
+      function GY(v) { return gy + gh - v / 0.55 * gh; }
+      ctx.strokeStyle = th.line; ctx.strokeRect(lx, gy, gw, gh);
+      ctx.textAlign = "right"; ctx.fillStyle = th.dim; ctx.fillText("speed", lx - 8, gy + gh / 2);
+      ctx.fillText("0.5", lx - 8, GY(0.5));
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+      for (var k = 0; k <= A.k; k++) { var q = run[k]; if (k === 0) ctx.moveTo(TX(q.t), GY(q.v)); else ctx.lineTo(TX(q.t), GY(q.v)); }
+      ctx.stroke();
+      ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); var on = false;
+      for (var k2 = 0; k2 <= A.k; k2++) { var q2 = run[k2]; if (q2.sent === null) { on = false; continue; } if (!on) { ctx.moveTo(TX(q2.t), GY(q2.sent)); on = true; } else ctx.lineTo(TX(q2.t), GY(q2.sent)); }
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(TX(r.t), top); ctx.lineTo(TX(r.t), gy + gh); ctx.stroke();
+      ctx.textAlign = "center"; ctx.fillStyle = th.dim;
+      for (var tt = 0; tt <= 22; tt += 2) ctx.fillText(tt + " s", TX(tt), gy + gh + 10);
+      // the corridor: the robot, and the person while they are there
+      var cy = h - 18, u = gw / 8;
+      ctx.strokeStyle = th.line; ctx.beginPath(); ctx.moveTo(lx, cy + 8); ctx.lineTo(lx + gw, cy + 8); ctx.stroke();
+      ctx.fillStyle = th.ink; ctx.fillRect(lx + r.x * u - 0.5 * u, cy - 4, 0.5 * u, 10);
+      if (r.near !== null) { ctx.fillStyle = "#c2412d"; ctx.beginPath(); ctx.arc(lx + SF_PERSON * u, cy, 6, 0, 7); ctx.fill(); }
+      ctx.textAlign = "right"; ctx.fillStyle = th.dim; ctx.fillText("corridor", lx - 8, cy);
+      ctx.textBaseline = "alphabetic";
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 8));
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var mat = new T.MeshStandardMaterial({ color: 0x3a5f8a, roughness: 0.7 }), skin = new T.MeshStandardMaterial({ color: 0xc9a27e, roughness: 0.8 });
+      var person = new T.Group();
+      var body = new T.Mesh(new T.CylinderGeometry(0.16, 0.18, 0.9, 20), mat); body.rotation.x = Math.PI / 2; body.position.z = 0.85; body.castShadow = true; person.add(body);
+      var head = new T.Mesh(new T.SphereGeometry(0.11, 20, 16), skin); head.position.z = 1.42; head.castShadow = true; person.add(head);
+      [-0.08, 0.08].forEach(function (yy) { var leg = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.42, 12), mat); leg.rotation.x = Math.PI / 2; leg.position.set(0, yy, 0.21); leg.castShadow = true; person.add(leg); });
+      scene.add(person);
+      var stopZone = new T.Mesh(new T.PlaneGeometry(1, 0.5), decal(new T.MeshStandardMaterial({ color: 0xc2412d, transparent: true, opacity: 0.4 }), 2));
+      var slowZone = new T.Mesh(new T.PlaneGeometry(1, 0.5), decal(new T.MeshStandardMaterial({ color: 0xc98a12, transparent: true, opacity: 0.35 }), 2));
+      scene.add(stopZone); scene.add(slowZone);
+      var lampMat = new T.MeshStandardMaterial({ color: 0x0b7a5c, emissive: 0x0b7a5c, roughness: 0.3 });
+      var lamp = new T.Mesh(new T.SphereGeometry(0.04, 24, 16), lampMat); lamp.position.set(-0.16, 0, 0.31); rover.group.add(lamp);
+      var btn = new T.Group();
+      var post = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.9, 12), new T.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.6, roughness: 0.4 })); post.rotation.x = Math.PI / 2; post.position.z = 0.45; btn.add(post);
+      var box = new T.Mesh(new T.BoxGeometry(0.14, 0.14, 0.1), new T.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.6 })); box.position.z = 0.95; btn.add(box);
+      var cap = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.05, 24), new T.MeshStandardMaterial({ color: 0xc2412d, emissive: 0x000000, roughness: 0.4 })); cap.rotation.x = Math.PI / 2; cap.position.z = 1.02; btn.add(cap);
+      btn.position.set(2.0, 0.9, 0); scene.add(btn);
+      return { rover: rover, person: person, stopZone: stopZone, slowZone: slowZone, lampMat: lampMat, cap: cap };
+    },
+    update3d: function (h, s) {
+      var A = sfAt(s), r = A.r, cx = 0.3 + r.x, nose = cx + OB_NOSE;   // the reading is from the robot's nose
+      h.rover.group.position.x = cx; h.rover.wheels.forEach(function (w) { w.rotation.y = cx / h.rover.radius; });
+      h.person.visible = r.near !== null; h.person.position.x = nose + (r.near !== null ? r.near : 0) + 0.17;   // their front, 0.17 m from their middle
+      h.stopZone.scale.set(0.4, 1, 1); h.stopZone.position.set(nose + 0.2, 0, 0.003);
+      h.slowZone.scale.set(0.6, 1, 1); h.slowZone.position.set(nose + 0.7, 0, 0.003);
+      var acting = r.acted && r.acted !== "smoother: ramping";
+      var c = r.v > 0.001 ? (acting ? 0xc98a12 : 0x0b7a5c) : 0xc2412d; h.lampMat.color.setHex(c); h.lampMat.emissive.setHex(c);
+      h.cap.material.emissive.setHex(r.latched ? 0x801010 : 0x000000);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

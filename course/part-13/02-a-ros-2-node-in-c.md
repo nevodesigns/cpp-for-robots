@@ -35,7 +35,7 @@ Three nodes and three topics:
 | `stopper` | `scan`, `cmd_vel_in` | `cmd_vel` | the safety layer this lesson writes |
 | `scan_sim` | `cmd_vel` | `scan` | the robot: its motors and its lidar, simulated |
 
-The driver asks for a speed on `cmd_vel_in`. The stopper passes it on to `cmd_vel`, unchanged when the way ahead is clear, cut to 0.4 of it when something is closer than 1.0 m, and zero when something is closer than 0.4 m. Nav2, the navigation software of ROS 2, has a node that does this, its collision monitor, with a slow zone and a stop zone just like these. The driver does not know the stopper exists; it thinks it is talking to the motors. That is lesson 13.1's task 3 (a node put in between by renaming a topic), now for real.
+The driver asks for a speed on `cmd_vel_in`. The stopper passes it on to `cmd_vel`, unchanged when the way ahead is clear, cut to 0.4 of it when something is closer than 1.0 m, and zero when something is closer than 0.4 m. Nav2, the navigation software of ROS 2, has a node that does this, its collision monitor, with a slow zone and a stop zone just like these. The driver does not know the stopper exists; it thinks it is talking to the motors. That is lesson 13.1's task 2 (a node put in between by renaming a topic), now for real.
 
 ## The logic, without ROS 2
 
