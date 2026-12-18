@@ -3984,6 +3984,30 @@
     var tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
     var m = new T.Mesh(new T.PlaneGeometry(w, w * 96 / 256), decal(new T.MeshBasicMaterial({ map: tex, transparent: true }), 3)); return m;
   }
+  function makeAisle(T, scene, th) {   // lesson 11.1's warehouse aisle: floor, lane, centre line, distance labels and racks
+      var floor = new T.Mesh(new T.PlaneGeometry(120, 60), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(DR_LEN / 2, 0, -0.006); scene.add(floor);
+      var lane = new T.Mesh(new T.PlaneGeometry(DR_LEN + 4, 2 * DR_RACK), decal(new T.MeshStandardMaterial({ color: th.dark ? 0x2e333a : 0xf2efe8, roughness: 0.95 }), 1));
+      lane.position.set(DR_LEN / 2, 0, 0); lane.receiveShadow = true; scene.add(lane);
+      var paint = decal(new T.MeshStandardMaterial({ color: 0xd9a03b, roughness: 0.7 }), 2);
+      for (var m = 0; m < DR_LEN; m += 1) { var dash = new T.Mesh(new T.PlaneGeometry(0.5, 0.04), paint); dash.position.set(m + 0.25, 0, 0.001); scene.add(dash); }
+      for (var k = 0; k <= DR_LEN; k += 5) { var lab = floorLabel(T, k + " m", th, 0.9); lab.position.set(k, -1.1, 0.002); scene.add(lab); }
+      // racks: steel uprights every 2.5 m with orange beams, on each side of the aisle
+      var steel = new T.MeshStandardMaterial({ color: 0x5b6672, metalness: 0.6, roughness: 0.4 }), beam = new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 });
+      var box = new T.MeshStandardMaterial({ color: th.dark ? 0x8a6f4e : 0xb8956a, roughness: 0.9 });
+      [-1, 1].forEach(function (side) {
+        var yIn = side * DR_RACK, yOut = side * (DR_RACK + 0.9);
+        for (var x = -1; x <= DR_LEN + 1; x += 2.5) [yIn, yOut].forEach(function (yy) {
+          var up = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 1.1), steel); up.position.set(x, yy, 0.55); up.castShadow = true; scene.add(up);
+        });
+        [0.4, 1.05].forEach(function (z) {
+          [yIn, yOut].forEach(function (yy) { var b = new T.Mesh(new T.BoxGeometry(DR_LEN + 2, 0.05, 0.07), beam); b.position.set(DR_LEN / 2, yy, z); b.castShadow = true; scene.add(b); });
+        });
+        for (var bx = 0; bx < DR_LEN; bx += 1.25) {   // boxes on the shelves
+          var c = new T.Mesh(new T.BoxGeometry(0.9, 0.7, 0.5), box); c.position.set(bx + 0.6, side * (DR_RACK + 0.45), (Math.round(bx / 1.25) % 2) ? 0.69 : 0.06 + 0.25); c.castShadow = c.receiveShadow = true; scene.add(c);
+        }
+      });
+  }
   S.drift = {
     title: "Two hundred robots, the same odometry",
     animate: true,
@@ -4025,28 +4049,7 @@
         .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], gx, 14 + 15 * n); });
     },
     setup3d: function (T, scene, th) {
-      var floor = new T.Mesh(new T.PlaneGeometry(120, 60), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
-      floor.receiveShadow = true; floor.position.set(DR_LEN / 2, 0, -0.006); scene.add(floor);
-      var lane = new T.Mesh(new T.PlaneGeometry(DR_LEN + 4, 2 * DR_RACK), decal(new T.MeshStandardMaterial({ color: th.dark ? 0x2e333a : 0xf2efe8, roughness: 0.95 }), 1));
-      lane.position.set(DR_LEN / 2, 0, 0); lane.receiveShadow = true; scene.add(lane);
-      var paint = decal(new T.MeshStandardMaterial({ color: 0xd9a03b, roughness: 0.7 }), 2);
-      for (var m = 0; m < DR_LEN; m += 1) { var dash = new T.Mesh(new T.PlaneGeometry(0.5, 0.04), paint); dash.position.set(m + 0.25, 0, 0.001); scene.add(dash); }
-      for (var k = 0; k <= DR_LEN; k += 5) { var lab = floorLabel(T, k + " m", th, 0.9); lab.position.set(k, -1.1, 0.002); scene.add(lab); }
-      // racks: steel uprights every 2.5 m with orange beams, on each side of the aisle
-      var steel = new T.MeshStandardMaterial({ color: 0x5b6672, metalness: 0.6, roughness: 0.4 }), beam = new T.MeshStandardMaterial({ color: 0xd9622b, roughness: 0.5 });
-      var box = new T.MeshStandardMaterial({ color: th.dark ? 0x8a6f4e : 0xb8956a, roughness: 0.9 });
-      [-1, 1].forEach(function (side) {
-        var yIn = side * DR_RACK, yOut = side * (DR_RACK + 0.9);
-        for (var x = -1; x <= DR_LEN + 1; x += 2.5) [yIn, yOut].forEach(function (yy) {
-          var up = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 1.1), steel); up.position.set(x, yy, 0.55); up.castShadow = true; scene.add(up);
-        });
-        [0.4, 1.05].forEach(function (z) {
-          [yIn, yOut].forEach(function (yy) { var b = new T.Mesh(new T.BoxGeometry(DR_LEN + 2, 0.05, 0.07), beam); b.position.set(DR_LEN / 2, yy, z); b.castShadow = true; scene.add(b); });
-        });
-        for (var bx = 0; bx < DR_LEN; bx += 1.25) {   // boxes on the shelves
-          var c = new T.Mesh(new T.BoxGeometry(0.9, 0.7, 0.5), box); c.position.set(bx + 0.6, side * (DR_RACK + 0.45), (Math.round(bx / 1.25) % 2) ? 0.69 : 0.06 + 0.25); c.castShadow = c.receiveShadow = true; scene.add(c);
-        }
-      });
+      makeAisle(T, scene, th);
       var belief = makeRover(T, th.accent); scene.add(belief.group);
       var trails = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: th.dark ? 0xc9cdd3 : 0x2a2f36, transparent: true, opacity: 0.22 })); scene.add(trails);
       var many = new T.InstancedMesh(new T.BoxGeometry(0.34, 0.26, 0.14), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), DR_N);
@@ -4068,6 +4071,123 @@
         h.many.setColorAt(i, Math.abs(r.y[i]) > DR_RACK - 0.25 ? h.bad : h.ok);
       }
       h.many.instanceMatrix.needsUpdate = true; if (h.many.instanceColor) h.many.instanceColor.needsUpdate = true;
+    }
+  };
+
+  // ---- lesson 11.2: reflectors on the racks correcting dead reckoning, and locking on wrongly ----
+  var lmCache = {}, LM_RANGE = 6, LM_SR = 0.02, LM_SA = Math.sqrt(Math.pow(0.5 * Math.PI / 180, 2) + Math.pow(Math.PI / 180, 2));
+  function lmMap(spacing) { var m = []; for (var x = 0; x <= DR_LEN + 1e-9; x += spacing) { m.push([x, DR_RACK]); m.push([x, -DR_RACK]); } return m; }
+  function lmRun(s) {   // lesson 11.2's program, step by step; positions in metres, angles in radians
+    var key = s.start + "/" + s.spacing; if (lmCache[key]) return lmCache[key];
+    var g = kfRng(5151), map = lmMap(s.spacing), ds = 0.1, track = 0.43;
+    var tx = 0, ty = 0, th = 0, ge = 0, rx = s.start, ry = 0, kx = s.start, ky = 0, a = s.start ? 1 : 0.0001, b = 0, c = 0.0001;   // P = [[a, b], [b, c]]
+    var out = [], se = 0, sr = 0, n = 0, used = 0, wrong = 0;
+    function rot(m00, m11, ang) {   // rot(ang) * diag(m00, m11) * rot(ang)'
+      var co = Math.cos(ang), si = Math.sin(ang);
+      return [co * co * m00 + si * si * m11, co * si * (m00 - m11), si * si * m00 + co * co * m11];
+    }
+    out.push({ d: 0, tx: 0, ty: 0, th: 0, rx: rx, ry: ry, kx: kx, ky: ky, a: a, b: b, c: c, seen: [], used: 0, wrong: 0, e: Math.abs(kx), er: Math.abs(rx) });
+    for (var i = 1; i <= 400; i++) {
+      var dl = ds + 0.003 * Math.sqrt(ds) * g(), dr = ds + 0.003 * Math.sqrt(ds) * g(), d = (dl + dr) / 2, dt = (dr - dl) / track;
+      tx += d * Math.cos(th + dt / 2); ty += d * Math.sin(th + dt / 2); th += dt;
+      ge += 0.0026 * Math.sqrt(ds) * g(); var hd = th + ge;
+      rx += ds * Math.cos(hd); ry += ds * Math.sin(hd); kx += ds * Math.cos(hd); ky += ds * Math.sin(hd);
+      var q = rot(0.002 * 0.002 * ds, 0.01 * 0.01 * ds, hd); a += q[0]; b += q[1]; c += q[2];
+      var seen = [];
+      for (var j = 0; j < map.length; j++) {
+        var vx = map[j][0] - tx, vy = map[j][1] - ty, rr = Math.hypot(vx, vy); if (rr > LM_RANGE) continue;
+        var range = rr + LM_SR * g(), bear = Math.atan2(vy, vx) - th + 0.5 * Math.PI / 180 * g(), beam = hd + bear, ux = Math.cos(beam), uy = Math.sin(beam);
+        var R = rot(LM_SR * LM_SR, range * range * LM_SA * LM_SA, beam);
+        var sa = a + R[0], sb = b + R[1], sc = c + R[2], det = sa * sc - sb * sb, px = kx + range * ux, py = ky + range * uy, best = -1, bd = 9;
+        for (var m = 0; m < map.length; m++) { var wx = map[m][0] - px, wy = map[m][1] - py, d2 = (sc * wx * wx - 2 * sb * wx * wy + sa * wy * wy) / det; if (d2 < bd) { bd = d2; best = m; } }
+        var zx = best >= 0 ? map[best][0] - range * ux : 0, zy = best >= 0 ? map[best][1] - range * uy : 0;
+        seen.push({ j: j, m: best, zx: zx, zy: zy, R: R });
+        if (best < 0) continue;
+        used++; if (best !== j) wrong++;
+        // K = P (P + R)^-1, x += K (z - x), P = (I - K) P, all two by two
+        var ia = sc / det, ib = -sb / det, ic = sa / det;
+        var k00 = a * ia + b * ib, k01 = a * ib + b * ic, k10 = b * ia + c * ib, k11 = b * ib + c * ic;
+        var ex = zx - kx, ey = zy - ky; kx += k00 * ex + k01 * ey; ky += k10 * ex + k11 * ey;
+        var na = (1 - k00) * a - k01 * b, nb = (1 - k00) * b - k01 * c, nc = -k10 * b + (1 - k11) * c; a = na; b = nb; c = nc;
+      }
+      var e = Math.hypot(kx - tx, ky - ty), er = Math.hypot(rx - tx, ry - ty); se += e * e; sr += er * er; n++;
+      out.push({ d: i * ds, tx: tx, ty: ty, th: th, rx: rx, ry: ry, kx: kx, ky: ky, a: a, b: b, c: c, seen: seen, used: used, wrong: wrong, e: e, er: er });
+    }
+    out.map = map; out.rms = Math.sqrt(se / n); out.rmsDr = Math.sqrt(sr / n);
+    lmCache[key] = out; return out;
+  }
+  function ellipse2(ctx, x, y, a, b, c, k, sx, sy) {   // k sd of covariance [[a, b], [b, c]], at pixel (x, y), sx and sy pixels per metre
+    var tr = (a + c) / 2, df = Math.sqrt(Math.pow((a - c) / 2, 2) + b * b), r1 = k * Math.sqrt(Math.max(0, tr + df)), r2 = k * Math.sqrt(Math.max(0, tr - df)), ang = 0.5 * Math.atan2(2 * b, a - c);
+    ctx.save(); ctx.translate(x, y); ctx.scale(sx, -sy); ctx.rotate(ang); ctx.beginPath(); ctx.ellipse(0, 0, Math.max(r1, 1e-4), Math.max(r2, 1e-4), 0, 0, 7); ctx.restore();
+  }
+  S.landmarks = {
+    title: "Reflectors on the racks",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 16000; },
+    camera3d: { position: [-2.4, -3.4, 3.4], target: [2.5, 0, 0] },
+    follow: function (h) { return [h.rover.group.position.x + 2.5, 0, 0]; },
+    controls: [
+      { key: "start", label: "starts this far from where it believes", min: 0, max: 2, step: 0.1, value: 0, unit: "m", digits: 1 },
+      { key: "spacing", label: "reflectors every", min: 2.5, max: 10, step: 2.5, value: 2.5, unit: "m", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = lmRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "driven " + r.d.toFixed(1) + " m &nbsp; dead reckoning " + (100 * r.er).toFixed(1) + " cm out &nbsp; with the reflectors <b>" + (100 * r.e).toFixed(1) + " cm</b> out (claimed sd " +
+        (100 * Math.sqrt(r.a + r.c)).toFixed(1) + " cm) &nbsp; sightings matched wrongly <b>" + r.wrong + " of " + r.used + "</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = lmRun(s), r = run[Math.round(s.t * (run.length - 1))], x0 = r.tx - 3.5, span = 12, u = (w - 20) / span, cy = h / 2 + 12;
+      function X(x) { return 10 + (x - x0) * u; } function Y(y) { return cy - y * u; }
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+      ctx.fillStyle = th.dark ? "#3a4049" : "#d6d1c6"; ctx.fillRect(0, Y(DR_RACK + 0.6), w, 0.6 * u); ctx.fillRect(0, Y(-DR_RACK), w, 0.6 * u);
+      ctx.strokeStyle = th.line; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      for (var m = Math.ceil(x0); m <= x0 + span; m++) if (m >= 0 && m <= DR_LEN) ctx.fillText(m + " m", X(m), Y(-DR_RACK - 0.6) + 14);
+      // the beams: green when matched to the right reflector, red when matched to the wrong one
+      r.seen.forEach(function (sg) {
+        var L = run.map[sg.j]; ctx.strokeStyle = sg.m < 0 ? th.dim : sg.m === sg.j ? th.accent : "#c2412d"; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(X(r.tx), Y(r.ty)); ctx.lineTo(X(L[0]), Y(L[1])); ctx.stroke(); ctx.globalAlpha = 1;
+      });
+      run.map.forEach(function (L) { ctx.fillStyle = "#f2f4f7"; ctx.strokeStyle = th.dark ? "#59606a" : "#8a9099"; ctx.fillRect(X(L[0]) - 4, Y(L[1]) - 4, 8, 8); ctx.strokeRect(X(L[0]) - 4, Y(L[1]) - 4, 8, 8); });
+      ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(X(r.rx), Y(r.ry), 5, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.6; drawRoverTop(ctx, X(r.tx), Y(r.ty), r.th, Math.max(8, 0.25 * u), th); ctx.globalAlpha = 1;
+      r.seen.forEach(function (sg) {   // each fix, drawn over the robot: long across its beam, short along it
+        if (sg.m < 0) return; ctx.strokeStyle = sg.m === sg.j ? th.ink : "#c2412d"; ctx.globalAlpha = 0.8; ctx.lineWidth = 1;
+        ellipse2(ctx, X(sg.zx), Y(sg.zy), sg.R[0], sg.R[1], sg.R[2], 2 * 4, u, u); ctx.stroke(); ctx.globalAlpha = 1;
+      });
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X(r.kx), Y(r.ky), 9, 0, 7); ctx.stroke();
+      ctx.lineWidth = 1.5; ellipse2(ctx, X(r.kx), Y(r.ky), r.a, r.b, r.c, 2 * 20, u, u); ctx.stroke();
+      ctx.restore();
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      [["the robot, where it really is; white squares: reflectors on the map", th.ink], ["green ring: where the filter puts it (its ±2 sd drawn 20 times larger)", th.accent],
+       ["orange dot: dead reckoning; thin ellipses: each fix's ±2 sd, 4 times larger", "#d9622b"], ["beams: green matched right, red matched to the wrong reflector", th.dim]]
+        .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], 12, 16 + 15 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      makeAisle(T, scene, th);
+      var shine = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbfc8d4, emissiveIntensity: 0.6, metalness: 0.3, roughness: 0.2 });
+      var refl = []; for (var x = 0; x <= DR_LEN; x += 2.5) [-1, 1].forEach(function (sd) {
+        var m = new T.Mesh(new T.BoxGeometry(0.06, 0.03, 0.22), shine); m.position.set(x, sd * (DR_RACK - 0.05), 0.45); scene.add(m); refl.push({ mesh: m, x: x });
+      });
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; } m.castShadow = false; });
+      scene.add(ghost.group);
+      var beams = [], good = new T.LineBasicMaterial({ color: new T.Color(th.accent) }), bad = new T.LineBasicMaterial({ color: 0xc2412d });
+      for (var i = 0; i < 12; i++) { var gm = new T.BufferGeometry(); gm.setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3)); var ln = new T.Line(gm, good); scene.add(ln); beams.push(ln); }
+      return { rover: rover, ghost: ghost, refl: refl, beams: beams, good: good, bad: bad };
+    },
+    update3d: function (h, s) {
+      var run = lmRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.refl.forEach(function (o) { o.mesh.visible = Math.abs(o.x / s.spacing - Math.round(o.x / s.spacing)) < 1e-6; });
+      h.rover.group.position.set(r.tx, r.ty, 0); h.rover.group.rotation.z = r.th; h.rover.wheels.forEach(function (w) { w.rotation.y = r.d / h.rover.radius; });
+      h.ghost.group.position.set(r.kx, r.ky, 0.001); h.ghost.group.rotation.z = r.th;
+      h.beams.forEach(function (ln, i) {
+        var sg = r.seen[i]; ln.visible = !!sg && sg.m >= 0; if (!ln.visible) return;
+        var L = run.map[sg.j], p = ln.geometry.attributes.position; p.setXYZ(0, r.tx + 0.05 * Math.cos(r.th), r.ty + 0.05 * Math.sin(r.th), 0.33); p.setXYZ(1, L[0], L[1], 0.45); p.needsUpdate = true;
+        ln.material = sg.m === sg.j ? h.good : h.bad;
+      });
     }
   };
 
