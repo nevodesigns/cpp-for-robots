@@ -4935,7 +4935,7 @@
     duration: function (s) { return Math.max(3000, 20 * asRun(s).order.length); },
     camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
     controls: [
-      { key: "weight", label: "weight on the guess (0 is Dijkstra, 1 is A*)", min: 0, max: 5, step: 0.5, value: 1 },
+      { key: "weight", label: "weight on the guess (0 is Dijkstra, 1 is A*)", min: 0, max: 5, step: 0.5, value: 1, digits: 1 },
       { key: "goal", label: "goal (0 room C, 1 room A's corner)", min: 0, max: 1, step: 1, value: 0 }
     ],
     readout: function (s) {
@@ -4949,6 +4949,150 @@
     },
     setup3d: function (T, scene, th) { return ofSearch3dSetup(T, scene, th); },
     update3d: function (h, s) { var R = asRun(s); ofSearch3dUpdate(h, R, Math.round(s.t * R.order.length)); }
+  };
+
+  // ---- lesson 12.4: the office at 5 cm, its distance to the walls, a costmap, and A* on cost (the C++'s steps, in the same order) ----
+  var CM_K = 5, CM_CELL = OF_CELL / CM_K, CM_COLS = OF_COLS * CM_K, CM_ROWS = OF_ROWS * CM_K, CM_N = CM_COLS * CM_ROWS;
+  var CM_START = [Math.floor(1.0 / CM_CELL), Math.floor(1.0 / CM_CELL)], CM_GOAL = [Math.floor(8.5 / CM_CELL), Math.floor(4.5 / CM_CELL)];
+  var cmFreeArr = (function () { var f = new Uint8Array(CM_N); for (var r = 0; r < CM_ROWS; r++) for (var c = 0; c < CM_COLS; c++) f[r * CM_COLS + c] = OFFICE[OF_ROWS - 1 - Math.floor(r / CM_K)][Math.floor(c / CM_K)] === "." ? 1 : 0; return f; })();
+  function cmFree(c, r) { return c >= 0 && c < CM_COLS && r >= 0 && r < CM_ROWS && cmFreeArr[r * CM_COLS + c] === 1; }
+  function cmNeighbours(id, out) {   // lesson 12.1's rules: 8 neighbours, no cutting corners; fills out with [id, cost]
+    var c = id % CM_COLS, r = (id - c) / CM_COLS; out.length = 0;
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue; if (!cmFree(c + dc, r + dr)) continue; var d = dr && dc;
+      if (d && (!cmFree(c + dc, r) || !cmFree(c, r + dr))) continue;
+      out.push([(r + dr) * CM_COLS + c + dc, CM_CELL * (d ? Math.SQRT2 : 1)]);
+    }
+    return out;
+  }
+  function cmHeap() {   // smallest [key, id] first, as std::priority_queue with std::greater
+    var a = [];
+    function less(x, y) { return x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]); }
+    return {
+      size: function () { return a.length; },
+      push: function (e) { a.push(e); var i = a.length - 1; while (i) { var p = (i - 1) >> 1; if (!less(a[i], a[p])) break; var t = a[i]; a[i] = a[p]; a[p] = t; i = p; } },
+      pop: function () { var top = a[0], last = a.pop(); if (a.length) { a[0] = last; var i = 0; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < a.length && less(a[l], a[m])) m = l; if (r < a.length && less(a[r], a[m])) m = r; if (m === i) break; var t = a[i]; a[i] = a[m]; a[m] = t; i = m; } } return top; }
+    };
+  }
+  var cmDist = null;
+  function cmWallDistance(maxD) {   // every wall cell starts at 0; each cell keeps the wall it came from and the straight line to it
+    var d = new Float64Array(CM_N).fill(maxD), src = new Int32Array(CM_N).fill(-1), h = cmHeap(), nb = [];
+    for (var id = 0; id < CM_N; id++) if (!cmFreeArr[id]) { d[id] = 0; src[id] = id; h.push([0, id]); }
+    while (h.size()) {
+      var e = h.pop(), cur = e[1]; if (e[0] > d[cur]) continue;
+      var w = src[cur], wc = w % CM_COLS, wr = (w - wc) / CM_COLS;
+      cmNeighbours(cur, nb).forEach(function (n) {
+        var nc = n[0] % CM_COLS, nr = (n[0] - nc) / CM_COLS, dc = nc - wc, dr = nr - wr, t = CM_CELL * Math.sqrt(dc * dc + dr * dr);
+        if (t < d[n[0]]) { d[n[0]] = t; src[n[0]] = w; h.push([t, n[0]]); }
+      });
+    }
+    return d;
+  }
+  var cmCostCache = {}, cmPathCache = {};
+  function cmCosts(radius) {   // 254 wall, 253 no room for the robot's centre, then 252 e^(-5 (d - radius)) out to 1 m
+    if (cmCostCache[radius]) return cmCostCache[radius];
+    if (!cmDist) cmDist = cmWallDistance(1.0);
+    var cost = new Uint8Array(CM_N);
+    for (var id = 0; id < CM_N; id++) { var d = cmDist[id]; cost[id] = d === 0 ? 254 : d <= radius ? 253 : d < 1.0 ? Math.floor(252 * Math.exp(-5.0 * (d - radius))) : 0; }
+    return (cmCostCache[radius] = cost);
+  }
+  function cmOctile(a, gc, gr) { var ac = a % CM_COLS, dx = Math.abs(ac - gc), dy = Math.abs((a - ac) / CM_COLS - gr); return CM_CELL * (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy)); }
+  function cmRun(s) {
+    var radius = Math.round(s.radius * 100) / 100, pen = Math.round(s.penalty * 10) / 10, key = radius + "/" + pen;
+    if (cmPathCache[key]) return cmPathCache[key];
+    var cost = cmCosts(radius), st = CM_START[1] * CM_COLS + CM_START[0], gl = CM_GOAL[1] * CM_COLS + CM_GOAL[0];
+    var best = new Float64Array(CM_N).fill(1e18), from = new Int32Array(CM_N).fill(-1), fin = new Uint8Array(CM_N), h = cmHeap(), nb = [], expanded = 0, path = [];
+    if (cost[st] < 253 && cost[gl] < 253) {
+      best[st] = 0; h.push([cmOctile(st, CM_GOAL[0], CM_GOAL[1]), st]);
+      while (h.size()) {
+        var cur = h.pop()[1]; if (fin[cur]) continue; fin[cur] = 1; expanded++;
+        if (cur === gl) break;
+        cmNeighbours(cur, nb).forEach(function (n) {
+          if (cost[n[0]] >= 253) return;
+          var t = best[cur] + n[1] * (1 + pen * cost[n[0]] / 252.0);
+          if (t < best[n[0]]) { best[n[0]] = t; from[n[0]] = cur; h.push([t + cmOctile(n[0], CM_GOAL[0], CM_GOAL[1]), n[0]]); }
+        });
+      }
+      if (from[gl] !== -1) { for (var c = gl; c !== st; c = from[c]) path.push(c); path.push(st); path.reverse(); }
+    }
+    var len = 0, close = 1e9, total = 0, xs = [], ys = [], along = [0];
+    path.forEach(function (id, i) {
+      var pc = id % CM_COLS, pr = (id - pc) / CM_COLS; xs.push((pc + 0.5) * CM_CELL); ys.push((pr + 0.5) * CM_CELL); close = Math.min(close, cmDist[id]); total += cmDist[id];
+      if (i) { var qc = path[i - 1] % CM_COLS, qr = (path[i - 1] - qc) / CM_COLS; len += CM_CELL * Math.hypot(pc - qc, pr - qr); along.push(len); }
+    });
+    return (cmPathCache[key] = { cost: cost, radius: radius, pen: pen, path: path, expanded: expanded, length: len, closest: close, mean: path.length ? total / path.length : 0, xs: xs, ys: ys, along: along });
+  }
+  function cmPose(R, t) {   // where the robot is a fraction t of the way along the path, and which way it faces
+    if (!R.path.length) return { x: (CM_START[0] + 0.5) * CM_CELL, y: (CM_START[1] + 0.5) * CM_CELL, head: 0 };
+    var want = t * R.length, i = 1; while (i < R.along.length - 1 && R.along[i] < want) i++;
+    var j = Math.max(1, i), a = R.along[j - 1], b = R.along[j], f = b > a ? Math.min(1, Math.max(0, (want - a) / (b - a))) : 0;
+    var k0 = Math.max(0, j - 4), k1 = Math.min(R.xs.length - 1, j + 3);
+    return { x: R.xs[j - 1] + f * (R.xs[j] - R.xs[j - 1]), y: R.ys[j - 1] + f * (R.ys[j] - R.ys[j - 1]), head: Math.atan2(R.ys[k1] - R.ys[k0], R.xs[k1] - R.xs[k0]) };
+  }
+  function cmColour(c, th) {   // [r, g, b]: walls grey, no room red, then blue the costlier, floor plain
+    if (c === 254) return th.dark ? [138, 145, 155] : [91, 97, 106];
+    if (c === 253) return th.dark ? [150, 70, 70] : [214, 120, 112];
+    var f = c / 252, lo = th.dark ? [32, 36, 41] : [236, 233, 226], hi = th.dark ? [70, 110, 190] : [92, 128, 205];
+    return [Math.round(lo[0] + (hi[0] - lo[0]) * f), Math.round(lo[1] + (hi[1] - lo[1]) * f), Math.round(lo[2] + (hi[2] - lo[2]) * f)];
+  }
+  function cmImage(cost, th) {   // the costmap as pixels, top row first
+    var cv = document.createElement("canvas"); cv.width = CM_COLS; cv.height = CM_ROWS;
+    var cx = cv.getContext("2d"), img = cx.createImageData(CM_COLS, CM_ROWS);
+    for (var r = 0; r < CM_ROWS; r++) for (var c = 0; c < CM_COLS; c++) { var col = cmColour(cost[r * CM_COLS + c], th), o = 4 * ((CM_ROWS - 1 - r) * CM_COLS + c); img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255; }
+    cx.putImageData(img, 0, 0); return cv;
+  }
+  S.costmap = {
+    title: "A costmap: room for the robot, and a price for passing close",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 8000; },
+    camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
+    controls: [
+      { key: "radius", label: "robot radius", min: 0.05, max: 0.35, step: 0.05, value: 0.2, digits: 2, unit: "m" },
+      { key: "penalty", label: "cost penalty (0: only walls matter)", min: 0, max: 10, step: 0.5, value: 2, digits: 1 }
+    ],
+    readout: function (s) {
+      var R = cmRun(s);
+      if (!R.path.length) return "no way for a robot " + R.radius.toFixed(2) + " m in radius &nbsp; " + R.expanded + " cells expanded";
+      return "path <b>" + R.length.toFixed(2) + " m</b> &nbsp; from the walls: <b>" + R.mean.toFixed(2) + " m</b> on average, <b>" + R.closest.toFixed(2) + " m</b> at the nearest &nbsp; " + R.expanded + " cells expanded";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = cmRun(s), lw = Math.round(w * 0.8), D = ofDraw(ctx, w, h, th, ofGrid(false), lw), f = D.u / OF_CELL;
+      var img = cmImage(R.cost, th); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, D.X(0), D.Y(OF_ROWS), OF_COLS * D.u, OF_ROWS * D.u); ctx.imageSmoothingEnabled = true;
+      function px(x) { return D.X(0) + x * f; } function py(y) { return D.Y(0) - y * f; }
+      if (R.path.length) { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2.5; ctx.beginPath(); R.xs.forEach(function (x, i) { if (i) ctx.lineTo(px(x), py(R.ys[i])); else ctx.moveTo(px(x), py(R.ys[i])); }); ctx.stroke(); }
+      var p = cmPose(R, s.t);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px(p.x), py(p.y), R.radius * f, 0, 7); ctx.stroke();
+      drawRoverTop(ctx, px(p.x), py(p.y), p.head, Math.max(3, 0.75 * R.radius * f), th);
+      ofFlag(ctx, D.cx(OF_GOAL[0]), D.cy(OF_GOAL[1]), D.u, "#d9622b");
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace"; var lx = D.X(OF_COLS) + 14, ly = D.Y(OF_ROWS) + 10;
+      [["5 cm cells", th.ink], ["", th.ink], ["red: no room for", "#c0605a"], ["the robot's centre", "#c0605a"], ["", th.ink], ["blue: the cost of", th.dark ? "#7fa0e0" : "#4a6fc0"], ["passing close:", th.dark ? "#7fa0e0" : "#4a6fc0"], ["the bluer, the", th.dark ? "#7fa0e0" : "#4a6fc0"], ["dearer", th.dark ? "#7fa0e0" : "#4a6fc0"], ["", th.ink], ["orange: the path", "#d9622b"], ["", th.ink], ["circle: the robot", th.ink], ["drawn to size", th.ink]]
+        .forEach(function (l, k) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * k); });
+    },
+    setup3d: function (T, scene, th) {
+      ofBuild3d(T, scene, th, ofGrid(false));
+      var data = new Uint8Array(4 * CM_N), tex = new T.DataTexture(data, CM_COLS, CM_ROWS, T.RGBAFormat);
+      tex.magFilter = T.NearestFilter; tex.minFilter = T.NearestFilter; if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+      var floor = new T.Mesh(new T.PlaneGeometry(OF_COLS * OF_CELL, OF_ROWS * OF_CELL), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+      floor.position.set(OF_COLS * OF_CELL / 2, OF_ROWS * OF_CELL / 2, 0.002); floor.receiveShadow = true; scene.add(floor);
+      var path = new T.InstancedMesh(new T.BoxGeometry(0.05, 0.05, 0.03), new T.MeshStandardMaterial({ color: 0xc94f1c, roughness: 0.6, emissive: 0x8a3210 }), 1200);
+      path.frustumCulled = false; scene.add(path);
+      var ring = new T.Mesh(new T.RingGeometry(0.97, 1, 64), new T.MeshBasicMaterial({ color: new T.Color(th.ink), side: T.DoubleSide, transparent: true, opacity: 0.8 })); scene.add(ring);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      return { tex: tex, data: data, path: path, ring: ring, rover: rover, m: new T.Matrix4(), th: th, shown: "" };
+    },
+    update3d: function (h, s) {
+      var R = cmRun(s), key = R.radius + "/" + R.pen;
+      if (h.shown !== key) {
+        for (var r = 0; r < CM_ROWS; r++) for (var c = 0; c < CM_COLS; c++) { var col = cmColour(R.cost[r * CM_COLS + c], h.th), o = 4 * (r * CM_COLS + c); h.data[o] = col[0]; h.data[o + 1] = col[1]; h.data[o + 2] = col[2]; h.data[o + 3] = 255; }
+        h.tex.needsUpdate = true;
+        R.path.forEach(function (id, i) { h.m.makeTranslation(R.xs[i], R.ys[i], 0.02); h.path.setMatrixAt(i, h.m); });
+        h.path.count = R.path.length; h.path.instanceMatrix.needsUpdate = true; h.shown = key;
+      }
+      var p = cmPose(R, s.t);
+      h.rover.group.position.set(p.x, p.y, 0); h.rover.group.rotation.z = p.head; h.rover.group.scale.setScalar(R.radius / 0.33);
+      h.ring.position.set(p.x, p.y, 0.01); h.ring.scale.setScalar(R.radius);
+    }
   };
 
   if (window.CFR_mountScenes) window.CFR_mountScenes();
