@@ -5363,5 +5363,172 @@
     }
   };
 
+  // ---- lesson 13.1: nodes, topics and messages; lesson 6.7's parts wired through named topics ----
+  // rgRun repeats the lesson's program: each 0.1 s the sensor publishes a range (to the mm), the
+  // controller answers on cmd_vel, the motors obey. A slow logger gets the processor every n cycles;
+  // its queue keeps `depth` messages, and the oldest is lost when a new one arrives to a full queue.
+  // The order of delivery is the program's: on its turn the logger first takes what waited, then the
+  // cycle's own message.
+  var RG_WALL = 2.0, RG_N = 41;
+  function rgRun(depth, every) {
+    var x = 0, speed = 0, q = 0, got = 0, lost = 0, out = [];
+    for (var k = 0; k < RG_N; k++) {
+      var range = Math.round((RG_WALL - x) * 1000) / 1000, v = range < 0.5 ? 0 : 0.5, turn = k % every === 0, lostNow = 0, took = 0;
+      if (turn) { got += q; took += q; q = 0; }
+      q++; if (q > depth) { q--; lost++; lostNow = 1; }
+      if (turn) { got += q; took += q; q = 0; }
+      speed = v;
+      out.push({ k: k, range: range, v: v, x: x, q: q, got: got, lost: lost, lostNow: lostNow, took: took, turn: turn });
+      x += speed * 0.1;
+    }
+    return out;
+  }
+  function rgAt(s) {
+    var run = rgRun(s.depth, s.every), c = s.t >= 1 ? RG_N - 1 + 0.999 : s.t * RG_N, k = Math.min(RG_N - 1, Math.floor(c));
+    return { run: run, r: run[k], f: c - k, k: k, time: k * 0.1, joined: s.t >= 1 };
+  }
+  function rgSign(T, th, w) {
+    var c = document.createElement("canvas"); c.width = 512; c.height = 160;
+    var tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false })); sp.scale.set(w, w * 160 / 512, 1);
+    sp.userData = { canvas: c, tex: tex, th: th, text: null };
+    return sp;
+  }
+  function rgWrite(sp, title, line, warn) {
+    var key = title + "|" + line + "|" + warn; if (sp.userData.text === key) return; sp.userData.text = key;
+    var c = sp.userData.canvas, th = sp.userData.th, x = c.getContext("2d");
+    x.clearRect(0, 0, 512, 160);
+    x.fillStyle = th.dark ? "#2b3036" : "#ffffff"; x.fillRect(4, 4, 504, 152);
+    x.strokeStyle = warn ? "#c2412d" : th.accent; x.lineWidth = 6; x.strokeRect(4, 4, 504, 152);
+    x.textAlign = "center"; x.fillStyle = th.dark ? "#aeb4bc" : "#5f5b53"; x.font = "500 40px ui-monospace, Menlo, monospace"; x.fillText(title, 256, 62);
+    x.fillStyle = warn ? "#c2412d" : (th.dark ? "#e8eaed" : "#17191c"); x.font = "700 46px ui-monospace, Menlo, monospace"; x.fillText(line, 256, 124);
+    sp.userData.tex.needsUpdate = true;
+  }
+  S.rosgraph = {
+    title: "Nodes publish and subscribe; topics carry the messages",
+    animate: true,
+    aspect: 0.56,
+    duration: function () { return 8200; },
+    camera3d: { position: [0.5, -2.9, 1.9], target: [1.4, 0.25, 0.5] },
+    controls: [
+      { key: "depth", label: "slow logger's queue depth", min: 1, max: 10, step: 1, value: 1 },
+      { key: "every", label: "slow logger runs every", min: 1, max: 8, step: 1, value: 5, unit: "cycles" },
+      { key: "kept", label: "dashboard asks for kept messages (0 volatile, 1 transient local)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var A = rgAt(s), r = A.r;
+      var dash = !A.joined ? "starts when the run ends, at 4 s" : (s.kept ? "got <b>rover, wheel base 0.30 m</b>" : "got <b>nothing</b>: it was published before it started");
+      return "t = " + A.time.toFixed(1) + " s &nbsp; range <b>" + r.range.toFixed(2) + " m</b> &rarr; cmd_vel <b>" + r.v.toFixed(2) + " m/s</b>" +
+        " &nbsp; slow logger: got <b>" + r.got + "</b>, lost <b>" + r.lost + "</b> of " + (A.k + 1) + " &nbsp; dashboard: " + dash;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = rgAt(s), r = A.r, f = A.f, gh = h * 0.78;
+      ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      var bw = Math.min(118, w * 0.16), bh = 40;
+      function node(x, y, name, line, warn) {
+        ctx.fillStyle = th.card; ctx.fillRect(x - bw / 2, y - bh / 2, bw, bh);
+        ctx.strokeStyle = warn ? "#c2412d" : th.line; ctx.lineWidth = 2; ctx.strokeRect(x - bw / 2, y - bh / 2, bw, bh);
+        ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText(name, x, y - 9);
+        ctx.fillStyle = warn ? "#c2412d" : th.ink; ctx.font = "600 12px ui-monospace, Menlo, monospace"; ctx.fillText(line, x, y + 9);
+      }
+      function topic(x, y, name, type) {
+        var tw = Math.min(128, w * 0.17);
+        ctx.fillStyle = th.accent; ctx.globalAlpha = 0.14; ctx.beginPath(); ctx.ellipse(x, y, tw / 2, 17, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = th.accent; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = th.ink; ctx.font = "600 12px ui-monospace, Menlo, monospace"; ctx.fillText(name, x, y - 5);
+        ctx.fillStyle = th.dim; ctx.font = "9px ui-monospace, Menlo, monospace"; ctx.fillText(type, x, y + 8);
+      }
+      function edge(a, b) { ctx.strokeStyle = th.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      function dot(a, b, u, col) { if (u < 0 || u > 1) return; ctx.fillStyle = col || th.accent; ctx.beginPath(); ctx.arc(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 5, 0, 7); ctx.fill(); }
+      var y1 = gh * 0.3, y3 = gh * 0.86;
+      var P = { sensor: [w * 0.08, y1], range: [w * 0.27, y1], ctrl: [w * 0.46, y1], cmd: [w * 0.65, y1],
+        motors: [w * 0.88, gh * 0.13], logger: [w * 0.88, gh * 0.47], robot: [w * 0.08, y3], desc: [w * 0.3, y3], dash: [w * 0.52, y3] };
+      edge(P.sensor, P.range); edge(P.range, P.ctrl); edge(P.ctrl, P.cmd); edge(P.cmd, P.motors); edge(P.cmd, P.logger);
+      edge(P.robot, P.desc); if (A.joined) edge(P.desc, P.dash);
+      var moving = s.t < 1;
+      if (moving) {
+        dot(P.sensor, P.range, f * 3); dot(P.range, P.ctrl, f * 3 - 1); dot(P.ctrl, P.cmd, f * 3 - 2);
+      }
+      node(P.sensor.slice(0)[0], y1, "sensor", r.range.toFixed(3) + " m");
+      topic(P.range[0], y1, "front/range", "sensor_msgs/msg/Range");
+      node(P.ctrl[0], y1, "controller", r.v ? "drive 0.50" : "stop", !r.v);
+      topic(P.cmd[0], y1, "cmd_vel", "geometry_msgs/msg/Twist");
+      node(P.motors[0], P.motors[1], "motors", r.v.toFixed(2) + " m/s");
+      node(P.logger[0], P.logger[1], "slow_logger", "got " + r.got + ", lost " + r.lost, r.lostNow && moving);
+      // the logger's queue: one slot per message it may keep
+      var slot = Math.min(12, (bw - 6) / s.depth), qx = P.logger[0] - slot * s.depth / 2, qy = P.logger[1] + bh / 2 + 6;
+      for (var i = 0; i < s.depth; i++) {
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(qx + i * slot + 1, qy, slot - 2, 10);
+        if (i < r.q) { ctx.fillStyle = th.accent; ctx.fillRect(qx + i * slot + 2, qy + 1, slot - 4, 8); }
+      }
+      ctx.fillStyle = th.dim; ctx.font = "10px ui-monospace, Menlo, monospace";
+      ctx.fillText("queue, depth " + s.depth + (r.turn ? ": its turn" : ": busy"), P.logger[0], qy + 22);
+      if (r.lostNow && moving) { ctx.fillStyle = "#c2412d"; ctx.fillText("oldest message lost", P.logger[0], qy + 35); }
+      node(P.robot[0], y3, "robot (start-up)", "says what it is");
+      topic(P.desc[0], y3, "robot_description", "std_msgs/msg/String");
+      if (A.joined) node(P.dash[0], y3, "dashboard", s.kept ? "rover, 0.30 m" : "(nothing)", !s.kept);
+      else { ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText("dashboard starts at 4 s", P.dash[0], y3); }
+      if (moving) { var cm = f * 3 - 2; dot(P.cmd, P.motors, cm); dot(P.cmd, P.logger, cm, r.lostNow ? "#c2412d" : null); }
+      // the track below: the robot and the wall
+      var ty = h - 14, u = (w - 60) / 2.9, wx = 30 + 2.75 * u, rh = 16;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20, ty); ctx.lineTo(wx, ty); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.fillRect(wx, ty - 40, 8, 40);
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "#c2412d"; ctx.beginPath(); ctx.moveTo(wx - 0.5 * u, ty - 40); ctx.lineTo(wx - 0.5 * u, ty); ctx.stroke(); ctx.setLineDash([]);
+      var x = wx - (RG_WALL - r.x) * u, rw = 0.56 * u;
+      ctx.fillStyle = th.ink; ctx.fillRect(x - rw, ty - rh - 5, rw, rh);
+      ctx.beginPath(); ctx.arc(x - rw * 0.2, ty - 5, 5, 0, 7); ctx.arc(x - rw * 0.8, ty - 5, 5, 0, 7); ctx.fill();
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, ty - rh / 2 - 5); ctx.lineTo(wx, ty - rh / 2 - 5); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textBaseline = "alphabetic";
+      ctx.fillText("stop line, 0.5 m", wx - 0.5 * u, ty - 46);
+      ctx.textBaseline = "alphabetic";
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 3));
+      var nose = 0.3 + OB_NOSE, wallX = nose + RG_WALL;
+      var wall = new T.Mesh(new T.BoxGeometry(0.2, 2.4, 0.9), new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 }));
+      wall.position.set(wallX + 0.1, 0, 0.45); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+      var line = new T.Mesh(new T.PlaneGeometry(0.02, 1.3), decal(new T.MeshStandardMaterial({ color: 0xc2412d, roughness: 0.6 }), 2));
+      line.position.set(wallX - 0.5, 0, 0.002); scene.add(line);
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var beam = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 1, 8), new T.MeshStandardMaterial({ color: 0xc98a12, emissive: 0xc98a12, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }));
+      beam.geometry.rotateZ(Math.PI / 2); scene.add(beam);
+      // each node's label floats over the part it runs on; the dashboard runs on a laptop beside the track
+      var signs = { sensor: rgSign(T, th, 0.62), ctrl: rgSign(T, th, 0.62), motors: rgSign(T, th, 0.62), logger: rgSign(T, th, 0.62), dash: rgSign(T, th, 0.66) };
+      Object.keys(signs).forEach(function (k) { scene.add(signs[k]); });
+      var laptop = new T.Group(), alu = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.7, roughness: 0.35 });
+      var base = new T.Mesh(new T.BoxGeometry(0.32, 0.22, 0.015), alu); base.castShadow = true; laptop.add(base);
+      var lid = new T.Mesh(new T.BoxGeometry(0.32, 0.012, 0.21), alu); lid.position.set(0, 0.11, 0.105); lid.castShadow = true; laptop.add(lid);
+      var screen = new T.Mesh(new T.PlaneGeometry(0.29, 0.18), new T.MeshStandardMaterial({ color: 0x101418, emissive: new T.Color(th.accent), emissiveIntensity: 0.25 }));
+      screen.rotation.x = Math.PI / 2; screen.position.set(0, 0.103, 0.105); laptop.add(screen);
+      var stand = new T.Mesh(new T.BoxGeometry(0.42, 0.32, 0.4), new T.MeshStandardMaterial({ color: th.dark ? 0x3a3f46 : 0xd6d1c6, roughness: 0.9 }));
+      stand.position.set(0.7, 1.25, 0.2); stand.castShadow = stand.receiveShadow = true; scene.add(stand);
+      laptop.position.set(0.7, 1.22, 0.408); laptop.rotation.z = Math.PI; scene.add(laptop);
+      var msgMat = new T.MeshStandardMaterial({ color: new T.Color(th.accent), emissive: new T.Color(th.accent), emissiveIntensity: 0.7 });
+      var lostMat = new T.MeshStandardMaterial({ color: 0xc2412d, emissive: 0xc2412d, emissiveIntensity: 0.7 });
+      var dots = [0, 1, 2].map(function () { var m = new T.Mesh(new T.SphereGeometry(0.03, 16, 12), msgMat); scene.add(m); return m; });
+      return { rover: rover, beam: beam, signs: signs, dots: dots, msgMat: msgMat, lostMat: lostMat, wallX: wallX, screen: screen };
+    },
+    update3d: function (h, s) {
+      var A = rgAt(s), r = A.r, cx = 0.3 + r.x, moving = s.t < 1;
+      h.rover.group.position.x = cx; h.rover.wheels.forEach(function (w) { w.rotation.y = cx / h.rover.radius; });
+      h.beam.scale.set(Math.max(0.001, r.range), 1, 1); h.beam.position.set(h.wallX - r.range / 2, 0, 0.3);
+      var at = { sensor: [cx + 0.1, 0, 0.62], ctrl: [cx - 0.12, 0, 1.0], motors: [cx - 0.1, -0.55, 0.42], logger: [cx - 0.55, 0.5, 0.7], dash: [0.7, 1.25, 0.9] };
+      Object.keys(at).forEach(function (k) { h.signs[k].position.set(at[k][0], at[k][1], at[k][2]); });
+      rgWrite(h.signs.sensor, "sensor", r.range.toFixed(3) + " m", false);
+      rgWrite(h.signs.ctrl, "controller", r.v ? "drive 0.50" : "stop", !r.v);
+      rgWrite(h.signs.motors, "motors", r.v.toFixed(2) + " m/s", false);
+      rgWrite(h.signs.logger, "slow_logger", "got " + r.got + " lost " + r.lost, r.lostNow && moving);
+      rgWrite(h.signs.dash, "dashboard", !A.joined ? "starts at 4 s" : (s.kept ? "rover, 0.30 m" : "(nothing)"), A.joined && !s.kept);
+      // one message at a time: sensor -> controller, controller -> motors, controller -> logger
+      var legs = [[at.sensor, at.ctrl, A.f * 2], [at.ctrl, at.motors, A.f * 2 - 1], [at.ctrl, at.logger, A.f * 2 - 1]];
+      h.dots.forEach(function (d, i) {
+        var a = legs[i][0], b = legs[i][1], u = legs[i][2];
+        d.visible = moving && u >= 0 && u <= 1;
+        d.material = i === 2 && r.lostNow ? h.lostMat : h.msgMat;
+        d.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u);
+      });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

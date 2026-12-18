@@ -24,9 +24,10 @@ Blocks that need tools most computers do not have carry a tag after `run`, and a
     ```bash run gz       needs Gazebo's `gz` command (Part 13)
     ```bash run arm      needs the aarch64 cross-compiler and qemu (lesson 13.5)
 
-They run with ROS_LOCALHOST_ONLY=1, so ROS 2 messages stay on this computer.
+They run with ROS_LOCALHOST_ONLY=1 and ROS_DOMAIN_ID=42, so their ROS 2 messages stay on this
+computer and do not mix with any other ROS 2 programs running on it.
 """
-import glob, os, re, shutil, subprocess, sys, tempfile
+import glob, os, re, shutil, signal, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -104,7 +105,29 @@ HAVE = {
     "arm": shutil.which("aarch64-linux-gnu-g++") is not None
            and (shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static")) is not None,
 }
-ENV = dict(os.environ, ROS_LOCALHOST_ONLY="1")
+ENV = dict(os.environ, ROS_LOCALHOST_ONLY="1", ROS_DOMAIN_ID="42")
+class Result:
+    def __init__(self, code, out, err):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+def shell(script, cwd):
+    """Runs a script in bash, in a process group of its own, with what it prints going to files
+    rather than pipes, so a program it left running in the background cannot hold the checker
+    up; anything still running when the script ends is stopped."""
+    with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+        p = subprocess.Popen(["bash", "-c", script], cwd=cwd, stdout=out, stderr=err, env=ENV,
+                             start_new_session=True)
+        try:
+            code = p.wait(timeout=300)
+        except subprocess.TimeoutExpired:
+            code = -1
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        out.seek(0); err.seek(0)
+        return Result(code, out.read(), err.read())
+
 same = lambda t: [ln.rstrip() for ln in t.rstrip("\n").split("\n")]
 bad = n = 0
 skipped = {}
@@ -135,7 +158,7 @@ for path in sorted(glob.glob(os.path.join(ROOT, "course", "*", "*.md"))):
                 else:
                     full = "\n".join(["set -e"] + kept + behind + [cmd])
                     behind = []
-                r = subprocess.run(["bash", "-c", full], cwd=d, capture_output=True, text=True, timeout=300, env=ENV)
+                r = shell(full, d)
                 if last and fails:
                     if r.returncode == 0:
                         print("%s: `%s` was meant to fail, but it worked" % (where, cmd)); bad += 1
