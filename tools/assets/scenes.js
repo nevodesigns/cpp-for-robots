@@ -3574,5 +3574,86 @@
     }
   };
 
+  // ---- lesson 10.3: low-pass against complementary, on a table that tilts to 5 degrees at 5 s ----
+  var CP_T = 20, CP_NOISE = (function () {   // fixed noise for the gyro and both accelerometer axes, 100 a second
+    var a = 24680, out = [];
+    function rnd() { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    for (var i = 0; i < CP_T * 100 * 3; i++) out.push(Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd()));
+    return out;
+  })();
+  function cpTilt(t) { return t < 5 ? 0 : t < 5.5 ? 10 * (t - 5) : 5; }
+  var cpCache = {};
+  function cpRun(s) {   // lesson 10.3's sensors and filters, exactly; every 4th tick kept for drawing
+    var key = s.alpha + "/" + s.tau; if (cpCache[key]) return cpCache[key];
+    var g = 9.81, gyro = 0, low = 0, comp = 0, out = [{ t: 0, tilt: 0, acc: 0, gyro: 0, low: 0, comp: 0 }], dt = 0.01;
+    for (var i = 1; i <= CP_T * 100; i++) {
+      var t = i * dt, tilt = cpTilt(t), rate = (tilt - cpTilt(t - dt)) / dt + 0.3 + 0.2 * CP_NOISE[3 * (i - 1)];
+      var th = tilt * Math.PI / 180, acc = Math.atan2(g * Math.sin(th) + 0.5 * CP_NOISE[3 * (i - 1) + 1], g * Math.cos(th) + 0.5 * CP_NOISE[3 * (i - 1) + 2]) * 180 / Math.PI;
+      gyro += rate * dt; low += dt / (s.tau + dt) * (acc - low); comp = s.alpha * (comp + rate * dt) + (1 - s.alpha) * acc;
+      if (i % 4 === 0) out.push({ t: t, tilt: tilt, acc: acc, gyro: gyro, low: low, comp: comp });
+    }
+    cpCache[key] = out; return out;
+  }
+  S.comp = {
+    title: "Smooth, quick, or both?",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 8000; },
+    camera3d: { position: [0.3, -2.7, 0.7], target: [0, 0, 0.15] },
+    controls: [
+      { key: "alpha", label: "complementary alpha", min: 0.9, max: 0.995, step: 0.005, value: 0.98, digits: 3 },
+      { key: "tau", label: "low-pass time constant τ", min: 0.1, max: 2, step: 0.1, value: 0.2, unit: "s", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = cpRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + r.t.toFixed(1) + " s &nbsp; true tilt " + r.tilt.toFixed(1) + "&deg; &nbsp; accelerometer " + r.acc.toFixed(1) + "&deg; &nbsp; low-pass <b>" + r.low.toFixed(2) +
+        "&deg;</b> &nbsp; <span style=\"color:#d9622b\">complementary <b>" + r.comp.toFixed(2) + "&deg;</b></span> &nbsp; (its time constant " + (s.alpha * 0.01 / (1 - s.alpha)).toFixed(2) + " s)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = cpRun(s), k = Math.round(s.t * (run.length - 1)), gx = 40, gy = 14, gw = w - gx - 16, gh = h - 44, lo = -2, hi = 9;
+      function X(t) { return gx + t / CP_T * gw; } function Y(a) { return gy + gh - (Math.max(lo, Math.min(hi, a)) - lo) / (hi - lo) * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [0, 5].forEach(function (a) { ctx.fillText(a + "°", gx - 4, Y(a) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= CP_T; t += 5) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      function line(key, color, width, alpha) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.beginPath();
+        for (var i = 0; i <= k; i++) { if (i) ctx.lineTo(X(run[i].t), Y(run[i][key])); else ctx.moveTo(X(0), Y(run[i][key])); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      line("acc", th.dim, 1, 0.18);
+      line("gyro", "#c98a12", 1.2, 0.8);
+      ctx.setLineDash([5, 4]); line("tilt", "#c2412d", 1.5, 1); ctx.setLineDash([]);
+      line("low", th.accent, 2.2, 1);
+      line("comp", "#d9622b", 2.5, 1);
+      ctx.textAlign = "left"; ctx.font = "11px ui-monospace, Menlo, monospace";
+      [["red dashed: the true tilt", "#c2412d"], ["faint: each accelerometer reading", th.dim], ["thin: the gyro alone, drifting", "#c98a12"],
+       ["green: the low-pass filter", th.accent], ["orange: the complementary filter", "#d9622b"]].forEach(function (e, n) { ctx.fillStyle = e[1]; ctx.fillText(e[0], gx + 6, gy + 14 + 14 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.25; scene.add(floor);
+      var metal = new T.MeshStandardMaterial({ color: 0x3a4049, metalness: 0.5, roughness: 0.4 });
+      var post = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.2, 16), metal); post.rotation.x = Math.PI / 2; post.position.z = -0.15; scene.add(post);
+      var hinge = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1.0, 16), metal); hinge.position.z = -0.05; scene.add(hinge);
+      var table = new T.Group(); scene.add(table);
+      var top = new T.Mesh(new T.BoxGeometry(1.4, 1.0, 0.04), new T.MeshStandardMaterial({ color: th.dark ? 0x4a4f57 : 0x9a968e, roughness: 0.9 }));
+      top.position.z = -0.02; top.receiveShadow = top.castShadow = true; table.add(top);
+      var rover = makeRover(T, th.accent); table.add(rover.group);
+      function ghost(color) {
+        var gr = new T.Group(), box = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.66, 0.5, 0.28)), new T.LineBasicMaterial({ color: color }));
+        box.position.z = 0.2; gr.add(box);
+        var arrow = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.5, 8), new T.MeshBasicMaterial({ color: color }));
+        arrow.rotation.z = Math.PI / 2; arrow.position.set(0.25, 0, 0.36); gr.add(arrow);
+        scene.add(gr); return gr;
+      }
+      return { table: table, low: ghost(new T.Color(th.accent).getHex()), comp: ghost(0xd9622b) };
+    },
+    update3d: function (h, s) {
+      var run = cpRun(s), r = run[Math.round(s.t * (run.length - 1))], d = Math.PI / 180;
+      h.table.rotation.y = -r.tilt * d; h.low.rotation.y = -r.low * d; h.comp.rotation.y = -r.comp * d;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
