@@ -3501,5 +3501,78 @@
     }
   };
 
+  // ---- lesson 10.2: a minute parked on a 5 degree ramp, a drifting gyro and a shaken accelerometer ----
+  var IM_TILT = 5, IM_T = 60, imCache = {};
+  function imRun(s) {   // 100 readings a second, as in the lesson; every 5th kept for drawing
+    var key = s.bias + "/" + s.shake; if (imCache[key]) return imCache[key];
+    var a = 97531;
+    function rnd() { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    function gauss() { return Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd()); }
+    var g = 9.81, th = IM_TILT * Math.PI / 180, gyro = IM_TILT, sum = 0, out = [{ t: 0, gyro: gyro, acc: IM_TILT, avg: IM_TILT }];
+    for (var i = 1; i <= IM_T * 100; i++) {
+      gyro += (s.bias + 0.2 * gauss()) * 0.01;
+      var acc = Math.atan2(g * Math.sin(th) + s.shake * gauss(), g * Math.cos(th) + s.shake * gauss()) * 180 / Math.PI;
+      sum += acc;
+      if (i % 5 === 0) out.push({ t: i / 100, gyro: gyro, acc: acc, avg: sum / i });
+    }
+    imCache[key] = out; return out;
+  }
+  S.imu = {
+    title: "A gyro that drifts, an accelerometer that shakes",
+    animate: true,
+    aspect: 0.58,
+    duration: function () { return 9000; },
+    camera3d: { position: [0.2, -1.9, 0.4], target: [0, 0, 0.22] },
+    controls: [
+      { key: "bias", label: "gyro bias", min: 0, max: 1, step: 0.1, value: 0.3, unit: "deg/s", digits: 1 },
+      { key: "shake", label: "motor shake on the accelerometer", min: 0, max: 1, step: 0.1, value: 0.5, unit: "m/s²", digits: 1 }
+    ],
+    readout: function (s) {
+      var run = imRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + r.t.toFixed(1) + " s &nbsp; true tilt 5.0&deg; &nbsp; <span style=\"color:#d9622b\">gyro <b>" + r.gyro.toFixed(1) + "&deg;</b></span> &nbsp; accelerometer <b>" + r.acc.toFixed(1) +
+        "&deg;</b> &nbsp; accelerometer averaged so far <b>" + r.avg.toFixed(2) + "&deg;</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = imRun(s), k = Math.round(s.t * (run.length - 1)), gx = 44, gy = 14, gw = w - gx - 16, gh = h - 44;
+      var lo = -10, hi = Math.max(30, IM_TILT + s.bias * IM_T + 6);
+      function X(t) { return gx + t / IM_T * gw; } function Y(a) { return gy + gh - (a - lo) / (hi - lo) * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      for (var a = -10; a <= hi; a += 10) ctx.fillText(a + "°", gx - 4, Y(a) + 4);
+      ctx.textAlign = "center"; for (var t = 0; t <= IM_T; t += 10) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      ctx.strokeStyle = th.accent; ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.beginPath();
+      for (var i = 0; i <= k; i++) { var y = Y(Math.max(lo, Math.min(hi, run[i].acc))); if (i) ctx.lineTo(X(run[i].t), y); else ctx.moveTo(X(0), y); } ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = "#c2412d"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(gx, Y(IM_TILT)); ctx.lineTo(gx + gw, Y(IM_TILT)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.beginPath();
+      for (var j = 0; j <= k; j++) { if (j) ctx.lineTo(X(run[j].t), Y(run[j].avg)); else ctx.moveTo(X(0), Y(run[j].avg)); } ctx.stroke();
+      ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (var q = 0; q <= k; q++) { var yg = Y(Math.min(hi, run[q].gyro)); if (q) ctx.lineTo(X(run[q].t), yg); else ctx.moveTo(X(0), yg); } ctx.stroke();
+      ctx.textAlign = "left"; ctx.fillStyle = "#d9622b"; ctx.fillText("orange: the gyro, integrated", gx + 6, gy + 14);
+      ctx.fillStyle = th.accent; ctx.fillText("faint: each accelerometer reading", gx + 6, gy + 28);
+      ctx.fillStyle = th.ink; ctx.fillText("dark: the accelerometer, averaged so far", gx + 6, gy + 42);
+      ctx.fillStyle = "#c2412d"; ctx.fillText("red dashed: the true tilt, 5°", gx + 6, gy + 56);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.2; scene.add(floor);
+      var tilt = IM_TILT * Math.PI / 180, ramp = new T.Group(); ramp.rotation.y = -tilt; scene.add(ramp);
+      var slab = new T.Mesh(new T.BoxGeometry(3, 1.4, 0.06), new T.MeshStandardMaterial({ color: th.dark ? 0x4a4f57 : 0x9a968e, roughness: 0.9 }));
+      slab.position.z = -0.03; slab.receiveShadow = true; ramp.add(slab);
+      var rover = makeRover(T, th.accent); ramp.add(rover.group);
+      function ghost(color) {   // an outline of the robot's body, held at the angle one sensor believes
+        var gr = new T.Group(), box = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.66, 0.5, 0.28)), new T.LineBasicMaterial({ color: color }));
+        box.position.set(0, 0, 0.2); gr.add(box);
+        var arrow = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.5, 8), new T.MeshBasicMaterial({ color: color }));
+        arrow.rotation.z = Math.PI / 2; arrow.position.set(0.25, 0, 0.36); gr.add(arrow);
+        scene.add(gr); return gr;
+      }
+      return { gyro: ghost(0xd9622b), acc: ghost(new T.Color(th.accent).getHex()) };
+    },
+    update3d: function (h, s) {
+      var run = imRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      h.gyro.rotation.y = -r.gyro * Math.PI / 180; h.acc.rotation.y = -r.acc * Math.PI / 180;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
