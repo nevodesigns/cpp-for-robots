@@ -4819,5 +4819,104 @@
     }
   };
 
+  // ---- lessons 12.2 and 12.3: searching the office (the same searches as the C++, the same tie-breaking) ----
+  function ofSearch(g, start, goal, mode, weight) {   // mode "bfs", "dijkstra" or "astar"; returns the expansion order and the path
+    var N = OF_COLS * OF_ROWS, best = new Float64Array(N).fill(1e18), from = new Int32Array(N).fill(-1), seenAt = new Int32Array(N).fill(-1), doneAt = new Int32Array(N).fill(-1);
+    var id = function (c, r) { return r * OF_COLS + c; }, s0 = id(start[0], start[1]), gl = id(goal[0], goal[1]), order = [];
+    function h(i) { if (mode !== "astar") return 0; var dx = Math.abs(i % OF_COLS - goal[0]), dy = Math.abs(Math.floor(i / OF_COLS) - goal[1]); return weight * OF_CELL * (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy)); }
+    var heap = [];   // a binary heap of [key, id], smallest key first, then smallest id, as std::priority_queue with std::greater does
+    function less(a, b) { return a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]); }
+    function push(e) { heap.push(e); var i = heap.length - 1; while (i) { var p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; var t = heap[i]; heap[i] = heap[p]; heap[p] = t; i = p; } }
+    function pop() { var top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; var i = 0; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < heap.length && less(heap[l], heap[m])) m = l; if (r < heap.length && less(heap[r], heap[m])) m = r; if (m === i) break; var t = heap[i]; heap[i] = heap[m]; heap[m] = t; i = m; } } return top; }
+    var queue = [s0], qi = 0; best[s0] = 0; seenAt[s0] = 0; if (mode !== "bfs") push([h(s0), s0, 0]);
+    for (;;) {
+      var cur;
+      if (mode === "bfs") { if (qi >= queue.length) break; cur = queue[qi++]; }
+      else { if (!heap.length) break; var e = pop(); cur = e[1]; if (e[2] > best[cur]) continue; }   // an old entry, as in the C++
+      doneAt[cur] = order.length; order.push(cur);
+      if (cur === gl) break;
+      ofNeighbours(g, cur % OF_COLS, Math.floor(cur / OF_COLS), true).forEach(function (n) {
+        var nx = id(n[0], n[1]);
+        if (mode === "bfs") { if (seenAt[nx] >= 0) return; seenAt[nx] = order.length; from[nx] = cur; best[nx] = best[cur] + n[2]; queue.push(nx); return; }
+        var d = best[cur] + n[2];
+        if (d < best[nx]) { best[nx] = d; from[nx] = cur; if (seenAt[nx] < 0) seenAt[nx] = order.length; push([d + h(nx), nx, d]); }
+      });
+    }
+    function pathTo(c) { var p = []; for (; c !== -1; c = from[c]) { p.push(c); if (c === s0) break; } return p.reverse(); }
+    var path = pathTo(gl), len = 0;
+    for (var i = 1; i < path.length; i++) { var a = path[i - 1], b = path[i]; len += OF_CELL * Math.hypot(a % OF_COLS - b % OF_COLS, Math.floor(a / OF_COLS) - Math.floor(b / OF_COLS)); }
+    return { order: order, seenAt: seenAt, doneAt: doneAt, best: best, path: path, length: len, pathTo: pathTo };
+  }
+  var DJ_GOALS = [[34, 18], [7, 21]], djCache = {};
+  function djRun(s) {
+    var key = s.method + "/" + s.goal; if (djCache[key]) return djCache[key];
+    var g = ofGrid(false), r = ofSearch(g, OF_START, DJ_GOALS[s.goal], s.method ? "dijkstra" : "bfs", 0); r.g = g;
+    var far = 0; r.order.forEach(function (c) { far = Math.max(far, r.best[c]); }); r.far = far;
+    djCache[key] = r; return r;
+  }
+  function ofHeat(f, th) {   // near the start pale, far away deep: the ripple
+    var a = th.dark ? [70, 160, 140] : [150, 215, 200], b = th.dark ? [40, 70, 130] : [70, 110, 190];
+    return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * f) + "," + Math.round(a[1] + (b[1] - a[1]) * f) + "," + Math.round(a[2] + (b[2] - a[2]) * f) + ")";
+  }
+  function ofSearchDraw(ctx, w, h, th, R, k, goal, lw, legend) {   // shared by 12.2 and 12.3: searched cells, frontier, path
+    var D = ofDraw(ctx, w, h, th, R.g, lw), done = k >= R.order.length;
+    for (var i = 0; i < Math.min(k, R.order.length); i++) { var c = R.order[i]; ctx.fillStyle = ofHeat(R.best[c] / Math.max(1e-9, R.far), th); ctx.fillRect(D.X(c % OF_COLS) + 1, D.Y(Math.floor(c / OF_COLS) + 1) + 1, D.u - 2, D.u - 2); }
+    ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5;
+    for (var c2 = 0; c2 < R.seenAt.length; c2++) if (R.seenAt[c2] >= 0 && R.seenAt[c2] <= k && (R.doneAt[c2] < 0 || R.doneAt[c2] >= k)) ctx.strokeRect(D.X(c2 % OF_COLS) + 2, D.Y(Math.floor(c2 / OF_COLS) + 1) + 2, D.u - 4, D.u - 4);
+    var p = done ? R.path : R.pathTo(R.order[Math.max(0, k - 1)]);
+    ctx.strokeStyle = "#d9622b"; ctx.lineWidth = done ? 3.5 : 2; ctx.beginPath();
+    p.forEach(function (c, j) { var x = D.cx(c % OF_COLS), y = D.cy(Math.floor(c / OF_COLS)); if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke();
+    ctx.fillStyle = "#2a2f36"; ctx.beginPath(); ctx.arc(D.cx(OF_START[0]), D.cy(OF_START[1]), 0.8 * D.u, 0, 7); ctx.fill();
+    drawRoverTop(ctx, D.cx(OF_START[0]), D.cy(OF_START[1]), 0, 0.5 * D.u, th);
+    ofFlag(ctx, D.cx(goal[0]), D.cy(goal[1]), D.u, "#d9622b");
+    ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace"; var lx = D.X(OF_COLS) + 14, ly = D.Y(OF_ROWS) + 10;
+    legend.forEach(function (l, j) { ctx.fillStyle = l[1] === "ink" ? th.ink : l[1] === "accent" ? th.accent : l[1]; ctx.fillText(l[0], lx, ly + 15 * j); });
+    return D;
+  }
+  function ofSearch3dSetup(T, scene, th) {
+    ofBuild3d(T, scene, th, ofGrid(false));
+    var tiles = new T.InstancedMesh(new T.BoxGeometry(OF_CELL * 0.94, OF_CELL * 0.94, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), OF_COLS * OF_ROWS);
+    tiles.instanceColor = new T.InstancedBufferAttribute(new Float32Array(3 * OF_COLS * OF_ROWS), 3); tiles.frustumCulled = false; scene.add(tiles);
+    var path = new T.InstancedMesh(new T.BoxGeometry(OF_CELL * 0.6, OF_CELL * 0.6, 0.14), new T.MeshStandardMaterial({ color: 0xc94f1c, roughness: 0.6, emissive: 0x8a3210 }), 400);
+    path.frustumCulled = false; path.castShadow = true; scene.add(path);
+    var rover = makeRover(T, th.accent); rover.group.scale.setScalar(0.45); scene.add(rover.group);
+    return { tiles: tiles, path: path, rover: rover, m: new T.Matrix4(), c: new T.Color(), th: th };
+  }
+  function ofSearch3dUpdate(h, R, k) {   // searched cells as tiles, taller the further from the start; the path so far; the rover at the start
+    var n = 0, done = k >= R.order.length, i;
+    for (i = 0; i < Math.min(k, R.order.length); i++) {
+      var c = R.order[i], f = R.best[c] / Math.max(1e-9, R.far), ht = 0.01 + 0.06 * f;
+      h.m.makeScale(1, 1, ht); h.m.setPosition((c % OF_COLS + 0.5) * OF_CELL, (Math.floor(c / OF_COLS) + 0.5) * OF_CELL, ht / 2);
+      h.tiles.setMatrixAt(n, h.m); h.c.setHSL((165 + 65 * f) / 360, 0.6, 0.52 - 0.2 * f); h.tiles.setColorAt(n, h.c); n++;
+    }
+    h.tiles.count = n; h.tiles.instanceMatrix.needsUpdate = true; if (h.tiles.instanceColor) h.tiles.instanceColor.needsUpdate = true;
+    var p = done ? R.path : R.pathTo(R.order[Math.max(0, k - 1)]);
+    p.forEach(function (c, j) { h.m.makeTranslation((c % OF_COLS + 0.5) * OF_CELL, (Math.floor(c / OF_COLS) + 0.5) * OF_CELL, 0.1); h.path.setMatrixAt(j, h.m); });
+    h.path.count = p.length; h.path.instanceMatrix.needsUpdate = true;
+    h.rover.group.position.set((OF_START[0] + 0.5) * OF_CELL, (OF_START[1] + 0.5) * OF_CELL, 0);
+  }
+  S.dijkstra = {
+    title: "Searching outwards: in rings, then nearest first",
+    animate: true,
+    aspect: 0.6,
+    duration: function (s) { return 12000; },
+    camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
+    controls: [
+      { key: "method", label: "search (0 breadth-first, 1 Dijkstra)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "goal", label: "goal (0 room C, 1 room A's corner)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var R = djRun(s), k = Math.round(s.t * R.order.length), done = k >= R.order.length;
+      return (s.method ? "Dijkstra" : "breadth-first") + " &nbsp; expanded <b>" + Math.min(k, R.order.length) + "</b>" + (done ? " (found the goal)" : "") +
+        (done ? " &nbsp; path <b>" + (R.path.length - 1) + "</b> steps, <b>" + R.length.toFixed(2) + " m</b>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = djRun(s), k = Math.round(s.t * R.order.length);
+      ofSearchDraw(ctx, w, h, th, R, k, DJ_GOALS[s.goal], Math.round(w * 0.8), [["cells expanded,", "ink"], ["shaded by distance", "ink"], ["from the start", "ink"], ["", "ink"], ["outlined: the", "ink"], ["frontier, found but", "ink"], ["not yet expanded", "ink"], ["", "ink"], ["orange: the way to", "#d9622b"], ["the cell just", "#d9622b"], ["expanded; at the", "#d9622b"], ["end, the path", "#d9622b"]]);
+    },
+    setup3d: function (T, scene, th) { return ofSearch3dSetup(T, scene, th); },
+    update3d: function (h, s) { var R = djRun(s); ofSearch3dUpdate(h, R, Math.round(s.t * R.order.length)); }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
