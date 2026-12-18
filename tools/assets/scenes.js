@@ -3739,5 +3739,114 @@
     }
   };
 
+  // ---- lesson 10.5: a position-and-speed Kalman filter tracking a lead robot from lidar positions ----
+  var k2Cache = {};
+  function k2Accel(i) { return (i >= 20 && i < 40) ? 0.5 : (i >= 100 && i < 107) ? -1 : (i >= 150 && i < 160) ? 0.5 : 0; }
+  function k2Run(s) {   // lesson 10.5's lead robot, the three speed estimates and the filter, one entry per lidar reading
+    var key = s.saexp + "/" + s.lidar + "/" + s.pillar; if (k2Cache[key]) return k2Cache[key];
+    var gauss = kfRng(24680), sa = Math.pow(10, s.saexp), sd = s.lidar / 100, R = sd * sd, dt = 0.1;
+    var x = 2, v = 0, last = 2, smooth = 0, kx = 2, kv = 0, p00 = R, p01 = 0, p11 = 1;
+    var out = [{ t: 0, x: 2, v: 0, z: 2, diff: 0, smooth: 0, kx: 2, kv: 0, sdx: sd, sdv: 1, seen: true }];
+    for (var i = 0; i < 200; i++) {
+      var a = k2Accel(i); x += v * dt + 0.5 * a * dt * dt; v += a * dt;
+      var z = x + sd * gauss(), diff = (z - last) / dt; last = z; smooth += 0.2 * (diff - smooth);
+      // predict: x = F x, P = F P F' + G G' sa^2, written out for two by two
+      var g0 = 0.5 * dt * dt, g1 = dt, q = sa * sa;
+      kx += kv * dt;
+      var n00 = p00 + 2 * dt * p01 + dt * dt * p11 + g0 * g0 * q, n01 = p01 + dt * p11 + g0 * g1 * q, n11 = p11 + g1 * g1 * q;
+      p00 = n00; p01 = n01; p11 = n11;
+      var seen = !(s.pillar && i >= 90 && i < 120);
+      if (seen) {   // update with H = [1, 0]
+        var S = p00 + R, K0 = p00 / S, K1 = p01 / S, y = z - kx;
+        kx += K0 * y; kv += K1 * y;
+        var u00 = (1 - K0) * p00, u01 = (1 - K0) * p01, u11 = p11 - K1 * p01;
+        p00 = u00; p01 = u01; p11 = u11;
+      }
+      out.push({ t: (i + 1) * dt, x: x, v: v, z: z, diff: diff, smooth: smooth, kx: kx, kv: kv, sdx: Math.sqrt(p00), sdv: Math.sqrt(p11), seen: seen });
+    }
+    var sd2 = 0, ss = 0, sk = 0, n = 0;
+    for (var j = 11; j < out.length; j++) { var r = out[j]; sd2 += Math.pow(r.diff - r.v, 2); ss += Math.pow(r.smooth - r.v, 2); sk += Math.pow(r.kv - r.v, 2); n++; }
+    out.rms = { diff: Math.sqrt(sd2 / n), smooth: Math.sqrt(ss / n), kf: Math.sqrt(sk / n) };
+    k2Cache[key] = out; return out;
+  }
+  function k2Arrow(T, color, thick) {   // an arrow along +x from its group's origin; set(len) may be negative
+    var g = new T.Group(), mat = new T.MeshStandardMaterial({ color: color, roughness: 0.5 });
+    var shaftGeo = new T.CylinderGeometry(thick, thick, 1, 12); shaftGeo.rotateZ(-Math.PI / 2); shaftGeo.translate(0.5, 0, 0);
+    var shaft = new T.Mesh(shaftGeo, mat), head = new T.Mesh(new T.ConeGeometry(thick * 2.6, 0.12, 16), mat);
+    head.rotation.z = -Math.PI / 2; shaft.castShadow = head.castShadow = true; g.add(shaft); g.add(head);
+    g.set = function (len) {
+      var L = Math.abs(len), body = Math.max(0.001, L - 0.12);
+      g.visible = L > 0.02; shaft.scale.x = body; head.position.x = body + 0.06; g.scale.x = len < 0 ? -1 : 1;
+    };
+    return g;
+  }
+  S.kalman2d = {
+    title: "Speed from position readings alone",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 14000; },
+    camera3d: { position: [0.9, -2.9, 1.7], target: [2.6, 0, 0.25] },
+    follow: function (h) { return [h.lead.group.position.x - 0.7, 0, 0.25]; },
+    controls: [
+      { key: "saexp", label: "acceleration noise σa = 10 to the power", min: -1.5, max: 1, step: 0.1, value: -0.3, digits: 1 },
+      { key: "lidar", label: "lidar noise", min: 2, max: 20, step: 1, value: 5, unit: "cm" },
+      { key: "pillar", label: "lead hidden from 9 to 12 s (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var run = k2Run(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + r.t.toFixed(1) + " s &nbsp; true speed " + r.v.toFixed(2) + " m/s &nbsp; differenced " + r.diff.toFixed(2) + " &nbsp; Kalman <b>" + r.kv.toFixed(2) + "</b> (sd " + r.sdv.toFixed(2) + ")" +
+        (r.seen ? "" : " &nbsp; <b>lead hidden</b>") +
+        "<br>typical speed error over the run: differenced " + (100 * run.rms.diff).toFixed(0) + " cm/s, smoothed " + (100 * run.rms.smooth).toFixed(0) + " cm/s, Kalman <b>" + (100 * run.rms.kf).toFixed(0) + " cm/s</b>";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = k2Run(s), k = Math.round(s.t * (run.length - 1)), gx = 54, gy = 14, gw = w - gx - 16, gh = h - 44, lo = -0.6, hi = 1.8;
+      function X(t) { return gx + t / 20 * gw; } function Y(v) { return gy + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      [-0.5, 0, 0.5, 1, 1.5].forEach(function (v) { ctx.fillText(v.toFixed(1) + " m/s", gx - 4, Y(v) + 4); });
+      ctx.textAlign = "center"; for (var t = 0; t <= 20; t += 2) ctx.fillText(t + " s", X(t), gy + gh + 14);
+      if (s.pillar) { ctx.fillStyle = th.dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"; ctx.fillRect(X(9), gy, X(12) - X(9), gh); ctx.fillStyle = th.dim; ctx.fillText("lead hidden", X(10.5), gy + gh - 8); }
+      ctx.strokeStyle = th.line; ctx.beginPath(); ctx.moveTo(gx, Y(0)); ctx.lineTo(gx + gw, Y(0)); ctx.stroke();
+      // the filter's claimed ±2 sd on its speed
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.16; ctx.beginPath();
+      for (var i = 1; i <= k; i++) { if (i > 1) ctx.lineTo(X(run[i].t), Y(run[i].kv + 2 * run[i].sdv)); else ctx.moveTo(X(run[1].t), Y(run[1].kv + 2 * run[1].sdv)); }
+      for (var j = k; j >= 1; j--) ctx.lineTo(X(run[j].t), Y(run[j].kv - 2 * run[j].sdv));
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = th.dim; for (var d = 1; d <= k; d++) if (run[d].diff > lo && run[d].diff < hi) { ctx.beginPath(); ctx.arc(X(run[d].t), Y(run[d].diff), 2.2, 0, 7); ctx.fill(); }
+      function line(key, color, width) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+        for (var a = 0; a <= k; a++) { if (a) ctx.lineTo(X(run[a].t), Y(run[a][key])); else ctx.moveTo(X(0), Y(run[0][key])); } ctx.stroke();
+      }
+      line("v", th.ink, 1.5); line("smooth", "#d9622b", 2); line("kv", th.accent, 2.5);
+      ctx.textAlign = "left";
+      [["the lead robot's true speed", th.ink], ["differenced from two readings (dots)", th.dim], ["differenced, then low-passed", "#d9622b"], ["the Kalman filter, with its claimed ±2 sd shaded", th.accent]]
+        .forEach(function (e, n) { ctx.fillStyle = e[1]; ctx.fillText(e[0], gx + 6, gy + 14 + 14 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTrack(T, th, 16));
+      var lead = makeRover(T, "#d9a03b"), follower = makeRover(T, th.accent); scene.add(lead.group); scene.add(follower.group);
+      var ghost = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(0.66, 0.5, 0.28)), new T.LineBasicMaterial({ color: new T.Color(th.accent).getHex() }));
+      ghost.position.z = 0.2; scene.add(ghost);
+      var band = new T.Mesh(new T.PlaneGeometry(1, 0.7), decal(new T.MeshBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.3 }), 3)); scene.add(band);
+      var ping = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.01, 20), new T.MeshBasicMaterial({ color: 0xc2412d })); ping.rotation.x = Math.PI / 2; scene.add(ping);
+      var kArrow = k2Arrow(T, new T.Color(th.accent).getHex(), 0.022), dArrow = k2Arrow(T, 0x8a9099, 0.014);
+      scene.add(kArrow); scene.add(dArrow);
+      return { lead: lead, follower: follower, ghost: ghost, band: band, ping: ping, kArrow: kArrow, dArrow: dArrow };
+    },
+    update3d: function (h, s) {
+      var run = k2Run(s), k = Math.round(s.t * (run.length - 1)), r = run[k];
+      h.lead.group.position.x = LP_X0 + r.x; h.lead.wheels.forEach(function (w) { w.rotation.y = r.x / h.lead.radius; });
+      var fx = r.kx - 1.8;   // the follower keeps 1.8 m behind where the filter puts the lead
+      h.follower.group.position.x = LP_X0 + fx; h.follower.wheels.forEach(function (w) { w.rotation.y = fx / h.follower.radius; });
+      h.ghost.position.x = LP_X0 + r.kx;
+      // the follower's lidar sees the lead's tail: the reading and the filter's ±2 sd are drawn there
+      h.band.scale.x = Math.max(0.01, 4 * r.sdx); h.band.position.set(LP_X0 - OB_NOSE + r.kx, 0, 0.003);
+      h.ping.visible = r.seen; h.ping.position.set(LP_X0 - OB_NOSE + r.z, 0, 0.006);
+      // speed as arrows over the lead, 0.8 m long per m/s: the Kalman speed, and the differenced one below it
+      h.kArrow.position.set(LP_X0 + r.kx, 0, 0.62); h.kArrow.set(0.8 * r.kv);
+      h.dArrow.position.set(LP_X0 + r.kx, 0, 0.48); h.dArrow.set(0.8 * r.diff); h.dArrow.visible = h.dArrow.visible && r.seen;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
