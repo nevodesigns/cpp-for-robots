@@ -424,8 +424,8 @@ Subscription count: 0
 
 ```bash run ros
 source /opt/ros/humble/setup.bash
-ros2 topic echo --once --no-daemon /cmd_vel geometry_msgs/msg/Twist > got.txt &
-ros2 topic pub -w 1 --once /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}, angular: {z: 0.2}}" > /dev/null
+timeout 20 ros2 topic echo --once --no-daemon /cmd_vel geometry_msgs/msg/Twist > got.txt &
+ros2 topic pub -w 1 --once --keep-alive 2 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}, angular: {z: 0.2}}" > /dev/null
 wait
 cat got.txt
 ```
@@ -442,7 +442,7 @@ angular:
 ---
 ```
 
-The message is written in YAML, `{field: value}`, and fields left out are zero. `-w 1` waits until one subscriber has matched before publishing. Without it, a message published the moment the publisher starts usually goes nowhere, because discovery has not finished: the same late subscriber problem, between programs that start together. On a real robot, `/cmd_vel` is the topic the motor driver listens to, and this one line makes it drive forward at 0.5 m/s while turning left at 0.2 rad/s. That is why the commands in this lesson ran with `ROS_LOCALHOST_ONLY=1`.
+The message is written in YAML, `{field: value}`, and fields left out are zero. `-w 1` waits until one subscriber has matched before publishing. Without it, a message published the moment the publisher starts usually goes nowhere, because discovery has not finished: the same late subscriber problem, between programs that start together. `--keep-alive 2` keeps the publisher running for 2 s after it publishes: a reliable message is only sure to arrive if its publisher is still there to send it again, and without this the listener occasionally waited for ever. (`timeout 20` makes sure it cannot.) On a real robot, `/cmd_vel` is the topic the motor driver listens to, and this one line makes it drive forward at 0.5 m/s while turning left at 0.2 rad/s. That is why the commands in this lesson ran with `ROS_LOCALHOST_ONLY=1`.
 
 ### Durability, for real
 

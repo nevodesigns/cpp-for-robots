@@ -5530,5 +5530,140 @@
     }
   };
 
+  // ---- lesson 13.2: the stopper node, in the scan simulator's room ----
+  // Repeats the lesson's program: a 5 m by 3 m room with a box from (3.0, 1.2) to (3.4, 1.8); the robot
+  // starts at x 0.53 facing along x; a lidar of n beams over 180 degrees, its numbers in float as a
+  // LaserScan carries them; the nearest point in a corridor as wide as the robot; stop under 0.4 m,
+  // 0.4 of the speed under 1.0 m; 0.5 m/s asked, ten times a second.
+  var SP_STOP = 0.4, SP_SLOW = 1.0, SP_RATIO = 0.4, SP_X0 = 0.53, SP_PI = 3.14159265358979323846, F = Math.fround;
+  function spCast(x, y, dx, dy) {
+    var best = Infinity;
+    function hx(wx, y0, y1) { if (Math.abs(dx) < 1e-12) return; var t = (wx - x) / dx, hy = y + t * dy; if (t > 0 && hy >= y0 && hy <= y1 && t < best) best = t; }
+    function hy(wy, x0, x1) { if (Math.abs(dy) < 1e-12) return; var t = (wy - y) / dy, h = x + t * dx; if (t > 0 && h >= x0 && h <= x1 && t < best) best = t; }
+    hx(0, 0, 3); hx(5, 0, 3); hy(0, 0, 5); hy(3, 0, 5);
+    hx(3.0, 1.2, 1.8); hx(3.4, 1.2, 1.8); hy(1.2, 3.0, 3.4); hy(1.8, 3.0, 3.4);
+    return best;
+  }
+  function spScan(x, y, beams) {
+    var amin = F(-SP_PI / 2), inc = F(SP_PI / (beams - 1)), r = [];
+    for (var i = 0; i < beams; i++) { var a = F(amin + F(i * inc)); r.push(F(spCast(x, y, Math.cos(a), Math.sin(a)))); }
+    return { amin: amin, inc: inc, ranges: r };
+  }
+  function spNearest(sc, half) {
+    var best = Infinity, at = -1;
+    for (var i = 0; i < sc.ranges.length; i++) {
+      var r = sc.ranges[i]; if (!(r >= F(0.05) && r <= F(8.0))) continue;
+      var a = F(sc.amin + F(i * sc.inc)), x = r * Math.cos(a), y = r * Math.sin(a);
+      if (x > 0 && Math.abs(y) <= half && x < best) { best = x; at = i; }
+    }
+    return { d: best, beam: at };
+  }
+  function spRun(y0, beams, half) {
+    var key = y0 + "|" + beams + "|" + half; if (spRun.key === key) return spRun.out;
+    var x = SP_X0, out = [];
+    for (var k = 0; k <= 200; k++) {
+      var sc = spScan(x, y0, beams), n = spNearest(sc, half), sent, state;
+      if (n.d < SP_STOP) { sent = 0; state = "stopped"; } else if (n.d < SP_SLOW) { sent = 0.5 * SP_RATIO; state = "slowing"; } else { sent = 0.5; state = "clear"; }
+      out.push({ t: k * 0.1, x: x, scan: sc, near: n, sent: sent, state: state });
+      if (state === "stopped") break;
+      x += sent * 0.1;
+    }
+    spRun.key = key; spRun.out = out; return out;
+  }
+  function spAt(s) { var run = spRun(s.y0, s.beams, s.half), k = Math.min(run.length - 1, Math.floor(s.t * (run.length - 1) + 1e-9)); return { run: run, r: run[k] }; }
+  S.stopper = {
+    title: "The stopper node: the scan in, the speed command out",
+    animate: true,
+    aspect: 0.44,
+    duration: function (s) { return 600 * spRun(s.y0, s.beams, s.half).length / 10; },
+    camera3d: { position: [0.3, -1.0, 2.4], target: [2.6, 1.6, 0.1] },
+    zoom: [1.2, 14],
+    controls: [
+      { key: "y0", label: "robot starts at y", min: 1.5, max: 2.3, step: 0.05, value: 1.5, digits: 2, unit: "m" },
+      { key: "beams", label: "lidar beams over 180°", min: 7, max: 61, step: 6, value: 61 },
+      { key: "half", label: "corridor half width", min: 0.1, max: 0.4, step: 0.05, value: 0.2, digits: 2, unit: "m" }
+    ],
+    readout: function (s) {
+      var A = spAt(s), r = A.r, last = A.run[A.run.length - 1];
+      var now = "t = " + r.t.toFixed(1) + " s &nbsp; x <b>" + r.x.toFixed(2) + " m</b> &nbsp; nearest ahead <b>" + (isFinite(r.near.d) ? r.near.d.toFixed(2) + " m" : "nothing") + "</b> &nbsp; asked 0.50, sent <b>" + r.sent.toFixed(2) + " m/s</b> (" + r.state + ")";
+      if (s.t < 1) return now;
+      return now + " &nbsp; stopped <b>" + last.near.d.toFixed(2) + " m</b> from " + (last.x > 3.4 ? "the far wall" : "the box") + ", " + (last.x - SP_X0).toFixed(2) + " m from the start";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = spAt(s), r = A.r, rw = w * 0.68, pad = 14, u = Math.min((rw - 2 * pad) / 5, (h - 2 * pad) / 3);
+      function X(x) { return pad + x * u; } function Y(y) { return pad + (3 - y) * u; }
+      ctx.fillStyle = th.card; ctx.fillRect(X(0), Y(3), 5 * u, 3 * u);
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 3; ctx.strokeRect(X(0), Y(3), 5 * u, 3 * u);
+      ctx.fillStyle = th.dim; ctx.fillRect(X(3.0), Y(1.8), 0.4 * u, 0.6 * u);
+      // the corridor ahead, with its slow and stop zones
+      var y = s.y0, hw = s.half;
+      ctx.globalAlpha = 0.18; ctx.fillStyle = "#c98a12"; ctx.fillRect(X(r.x + SP_STOP), Y(y + hw), (SP_SLOW - SP_STOP) * u, 2 * hw * u);
+      ctx.fillStyle = "#c2412d"; ctx.fillRect(X(r.x), Y(y + hw), SP_STOP * u, 2 * hw * u);
+      ctx.globalAlpha = 1; ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(X(r.x), Y(y + hw)); ctx.lineTo(X(5), Y(y + hw)); ctx.moveTo(X(r.x), Y(y - hw)); ctx.lineTo(X(5), Y(y - hw)); ctx.stroke(); ctx.setLineDash([]);
+      // the beams
+      var sc = r.scan;
+      for (var i = 0; i < sc.ranges.length; i++) {
+        var a = F(sc.amin + F(i * sc.inc)), d = sc.ranges[i], hit = i === r.near.beam;
+        ctx.strokeStyle = hit ? "#c2412d" : th.accent; ctx.globalAlpha = hit ? 1 : 0.45; ctx.lineWidth = hit ? 2 : 1;
+        ctx.beginPath(); ctx.moveTo(X(r.x), Y(y)); ctx.lineTo(X(r.x + d * Math.cos(a)), Y(y + d * Math.sin(a))); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = hit ? "#c2412d" : th.accent; ctx.fillRect(X(r.x + d * Math.cos(a)) - 2, Y(y + d * Math.sin(a)) - 2, 4, 4);
+      }
+      // the robot, 0.5 m long and 0.4 m wide, its lidar at the centre
+      ctx.fillStyle = th.ink; ctx.globalAlpha = 0.85; ctx.fillRect(X(r.x - 0.25), Y(y + 0.2), 0.5 * u, 0.4 * u); ctx.globalAlpha = 1;
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(X(r.x), Y(y), 4, 0, 7); ctx.fill();
+      // speed against time, on the right
+      var gx = rw + 18, gw = w - gx - 10, gy = 30, gh = h * 0.55, T = 10;
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText("speed, m/s (0 to 0.5)", gx, gy - 8); ctx.fillText("0 to " + T + " s", gx, gy + gh + 14);
+      function GX(t) { return gx + t / T * gw; } function GY(v) { return gy + gh - v / 0.55 * gh; }
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = th.dim; ctx.beginPath(); ctx.moveTo(GX(0), GY(0.5)); ctx.lineTo(GX(T), GY(0.5)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+      A.run.forEach(function (q, i) { if (q.t > r.t + 1e-9 || q.t > T) return; var px = GX(q.t), py = GY(q.sent); if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(px, GY(A.run[i - 1].sent)); ctx.lineTo(px, py); } });
+      ctx.stroke();
+      ctx.fillStyle = th.ink; ctx.font = "600 13px ui-monospace, Menlo, monospace";
+      ctx.fillText(r.state, gx, gy + gh + 40);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace";
+      ctx.fillText("asked 0.50 (dashed), sent (solid)", gx, gy + gh + 58);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.position.set(2.5, 1.5, -0.002); floor.receiveShadow = true; scene.add(floor);
+      var inside = new T.Mesh(new T.PlaneGeometry(5, 3), decal(new T.MeshStandardMaterial({ color: th.dark ? 0x2e333a : 0xf7f5ef, roughness: 0.95 }), 1));
+      inside.position.set(2.5, 1.5, 0.0005); inside.receiveShadow = true; scene.add(inside);
+      var wallMat = new T.MeshStandardMaterial({ color: th.dark ? 0x4a5058 : 0xcac5ba, roughness: 0.95 });
+      [[2.5, -0.05, 5.2, 0.1], [2.5, 3.05, 5.2, 0.1], [-0.05, 1.5, 0.1, 3], [5.05, 1.5, 0.1, 3]].forEach(function (b) {
+        var m = new T.Mesh(new T.BoxGeometry(b[2], b[3], 0.5), wallMat); m.position.set(b[0], b[1], 0.25); m.castShadow = m.receiveShadow = true; scene.add(m);
+      });
+      var box = new T.Mesh(new T.BoxGeometry(0.4, 0.6, 0.45), new T.MeshStandardMaterial({ color: 0x9a7b55, roughness: 0.85 }));
+      box.position.set(3.2, 1.5, 0.225); box.castShadow = box.receiveShadow = true; scene.add(box);
+      var rover = makeRover(T, th.accent); rover.group.scale.set(0.9, 0.8, 0.9); scene.add(rover.group);
+      var zoneSlow = new T.Mesh(new T.PlaneGeometry(1, 1), decal(new T.MeshStandardMaterial({ color: 0xc98a12, transparent: true, opacity: 0.35 }), 2));
+      var zoneStop = new T.Mesh(new T.PlaneGeometry(1, 1), decal(new T.MeshStandardMaterial({ color: 0xc2412d, transparent: true, opacity: 0.4 }), 2));
+      scene.add(zoneSlow); scene.add(zoneStop);
+      var geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(61 * 6), 3));
+      var beams = new T.LineSegments(geo, new T.LineBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.55 }));
+      scene.add(beams);
+      var hit = new T.Mesh(new T.SphereGeometry(0.03, 16, 12), new T.MeshStandardMaterial({ color: 0xc2412d, emissive: 0xc2412d, emissiveIntensity: 0.8 }));
+      scene.add(hit);
+      return { rover: rover, beams: beams, hit: hit, zoneSlow: zoneSlow, zoneStop: zoneStop };
+    },
+    update3d: function (h, s) {
+      var A = spAt(s), r = A.r, y = s.y0, z = 0.33, sc = r.scan;
+      h.rover.group.position.set(r.x - 0.07, y, 0); h.rover.wheels.forEach(function (w) { w.rotation.y = r.x / h.rover.radius; });
+      var pos = h.beams.geometry.attributes.position, n = sc.ranges.length;
+      for (var i = 0; i < 61; i++) {
+        if (i < n) { var a = F(sc.amin + F(i * sc.inc)), d = sc.ranges[i]; pos.setXYZ(2 * i, r.x, y, z); pos.setXYZ(2 * i + 1, r.x + d * Math.cos(a), y + d * Math.sin(a), z); }
+        else { pos.setXYZ(2 * i, r.x, y, z); pos.setXYZ(2 * i + 1, r.x, y, z); }
+      }
+      pos.needsUpdate = true; h.beams.geometry.computeBoundingSphere();
+      if (r.near.beam >= 0) { var b = r.near.beam, aa = F(sc.amin + F(b * sc.inc)), dd = sc.ranges[b]; h.hit.visible = true; h.hit.position.set(r.x + dd * Math.cos(aa), y + dd * Math.sin(aa), z); }
+      else h.hit.visible = false;
+      h.zoneStop.scale.set(SP_STOP, 2 * s.half, 1); h.zoneStop.position.set(r.x + SP_STOP / 2, y, 0.003);
+      h.zoneSlow.scale.set(SP_SLOW - SP_STOP, 2 * s.half, 1); h.zoneSlow.position.set(r.x + (SP_STOP + SP_SLOW) / 2, y, 0.003);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
