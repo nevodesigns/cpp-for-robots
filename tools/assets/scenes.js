@@ -4832,7 +4832,7 @@
     for (;;) {
       var cur;
       if (mode === "bfs") { if (qi >= queue.length) break; cur = queue[qi++]; }
-      else { if (!heap.length) break; var e = pop(); cur = e[1]; if (e[2] > best[cur]) continue; }   // an old entry, as in the C++
+      else { if (!heap.length) break; var e = pop(); cur = e[1]; if (doneAt[cur] >= 0) continue; }   // already finished: an old entry, as in the C++
       doneAt[cur] = order.length; order.push(cur);
       if (cur === gl) break;
       ofNeighbours(g, cur % OF_COLS, Math.floor(cur / OF_COLS), true).forEach(function (n) {
@@ -4916,6 +4916,39 @@
     },
     setup3d: function (T, scene, th) { return ofSearch3dSetup(T, scene, th); },
     update3d: function (h, s) { var R = djRun(s); ofSearch3dUpdate(h, R, Math.round(s.t * R.order.length)); }
+  };
+
+  var asCache = {};
+  function asRun(s) {   // A* from the robot, with the octile guess times the weight; weight 0 is Dijkstra
+    var key = s.weight + "/" + s.goal; if (asCache[key]) return asCache[key];
+    var g = ofGrid(false), r = ofSearch(g, OF_START, DJ_GOALS[s.goal], "astar", s.weight); r.g = g;
+    var far = 0; r.order.forEach(function (c) { far = Math.max(far, r.best[c]); }); r.far = far;
+    var goal = DJ_GOALS[s.goal], dx = Math.abs(goal[0] - OF_START[0]), dy = Math.abs(goal[1] - OF_START[1]);
+    r.guess = OF_CELL * (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy));
+    r.dijkstra = s.weight === 0 ? r.order.length : asRun({ weight: 0, goal: s.goal }).order.length;
+    asCache[key] = r; return r;
+  }
+  S.astar = {
+    title: "A*: searching towards the goal",
+    animate: true,
+    aspect: 0.6,
+    duration: function (s) { return Math.max(3000, 20 * asRun(s).order.length); },
+    camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
+    controls: [
+      { key: "weight", label: "weight on the guess (0 is Dijkstra, 1 is A*)", min: 0, max: 5, step: 0.5, value: 1 },
+      { key: "goal", label: "goal (0 room C, 1 room A's corner)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var R = asRun(s), k = Math.round(s.t * R.order.length), done = k >= R.order.length;
+      return "weight <b>" + s.weight.toFixed(1) + "</b> &nbsp; expanded <b>" + Math.min(k, R.order.length) + "</b>" + (done ? " (Dijkstra: " + R.dijkstra + ")" : "") +
+        (done ? " &nbsp; path <b>" + R.length.toFixed(2) + " m</b>" : "") + " &nbsp; straight-line guess " + R.guess.toFixed(2) + " m";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = asRun(s), k = Math.round(s.t * R.order.length);
+      ofSearchDraw(ctx, w, h, th, R, k, DJ_GOALS[s.goal], Math.round(w * 0.8), [["cells expanded,", "ink"], ["shaded by distance", "ink"], ["from the start", "ink"], ["", "ink"], ["outlined: the", "ink"], ["frontier, found but", "ink"], ["not yet expanded", "ink"], ["", "ink"], ["orange: the way to", "#d9622b"], ["the cell just", "#d9622b"], ["expanded; at the", "#d9622b"], ["end, the path", "#d9622b"]]);
+    },
+    setup3d: function (T, scene, th) { return ofSearch3dSetup(T, scene, th); },
+    update3d: function (h, s) { var R = asRun(s); ofSearch3dUpdate(h, R, Math.round(s.t * R.order.length)); }
   };
 
   if (window.CFR_mountScenes) window.CFR_mountScenes();
