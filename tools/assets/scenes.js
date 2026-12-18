@@ -3848,5 +3848,112 @@
     }
   };
 
+  // ---- lesson 10.6: heading from wheels and a gyro, fused with the gyro's bias in the state ----
+  var fuCache = {}, FU_GYRO = "#6f8fd0";
+  function fuSlipping(t) { var st = [15.5, 40, 64.5, 88, 111.5]; for (var i = 0; i < st.length; i++) if (t >= st[i] && t < st[i] + 0.4) return true; return false; }
+  function fuRun(s) {   // lesson 10.6's robot and filter, sampled every 0.1 s; positions use the true distance, so only the heading differs
+    var key = s.turns + "/" + s.gate + "/" + s.slip; if (fuCache[key]) return fuCache[key];
+    var gn = kfRng(97531), dt = 0.01, R = 0.09 + 1, qt = 0.09 * dt * dt, qb = 0.0025 * dt, D = Math.PI / 180;
+    var th = 0, odo = 0, cal = 0, calSum = 0, calN = 0, fth = 0, fb = 0, p00 = 0, p01 = 0, p11 = 1, rej = 0;
+    var P0 = OD_START, pos = { t: [P0[0], P0[1]], o: [P0[0], P0[1]], c: [P0[0], P0[1]], f: [P0[0], P0[1]] }, out = [];
+    function push(t, bias) {
+      out.push({ t: t, tx: pos.t[0], ty: pos.t[1], ox: pos.o[0], oy: pos.o[1], cx: pos.c[0], cy: pos.c[1], fx: pos.f[0], fy: pos.f[1],
+        th: th, eo: odo - th, ec: cal - th, ef: fth - th, sd: Math.sqrt(p00), b: bias, bh: fb, cb: calN ? calSum / calN : 0, rej: rej });
+    }
+    push(0, 0.5);
+    for (var i = 0; i < 12200; i++) {
+      var t = i * dt, rate = 0, turning = false, v = 0;
+      if (t >= 2) { if ((t - 2) % 6 >= 4) { rate = 45; turning = true; } else v = 0.5; }
+      var bias = 0.2 + 0.3 * Math.exp(-t / 30), gyro = rate + bias + 0.3 * gn(), wheels = rate * 1.02 + gn() + (fuSlipping(t) ? s.slip : 0);
+      // move each estimate the true distance, along the heading it believes
+      [["t", th], ["o", odo], ["c", cal], ["f", fth]].forEach(function (e) { pos[e[0]][0] += v * dt * Math.cos(e[1] * D); pos[e[0]][1] += v * dt * Math.sin(e[1] * D); });
+      th += rate * dt; odo += wheels * dt;
+      if (t < 2) { calSum += gyro; calN++; } else cal += (gyro - calSum / calN) * dt;
+      fth += (gyro - fb) * dt;   // predict
+      var n00 = p00 - 2 * dt * p01 + dt * dt * p11 + qt, n01 = p01 - dt * p11; p00 = n00; p01 = n01; p11 += qb;
+      if (s.turns || !turning) {   // update with z = gyro - wheels, H = [0, 1]
+        var S = p11 + R, y = gyro - wheels - fb;
+        if (s.gate && y * y / S > 9) rej++;
+        else { var K0 = p01 / S, K1 = p11 / S; fth += K0 * y; fb += K1 * y; var u00 = p00 - K0 * p01, u01 = p01 * (1 - K1); p11 = p11 * (1 - K1); p00 = u00; p01 = u01; }
+      }
+      if ((i + 1) % 10 === 0) push((i + 1) * dt, bias);
+    }
+    fuCache[key] = out; return out;
+  }
+  function fuRibbon(T, run, kx, ky, width) {   // a flat strip along a path, two vertices per sample, six indices per piece
+    var n = run.length, pos = new Float32Array(n * 6), idx = [], dx = 1, dy = 0;
+    for (var i = 0; i < n; i++) {
+      var j = Math.min(i + 1, n - 1), ex = run[j][kx] - run[i][kx], ey = run[j][ky] - run[i][ky], L = Math.hypot(ex, ey);
+      if (L > 1e-6) { dx = ex / L; dy = ey / L; }
+      var nx = -dy * width / 2, ny = dx * width / 2;
+      pos.set([run[i][kx] + nx, run[i][ky] + ny, 0, run[i][kx] - nx, run[i][ky] - ny, 0], i * 6);
+      if (i < n - 1) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    }
+    var g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+  }
+  S.fusion = {
+    title: "One heading from the wheels and a gyro",
+    animate: true,
+    aspect: 0.62,
+    duration: function () { return 16000; },
+    camera3d: { position: [2.6, -2.4, 5.4], target: [2.6, 2.1, 0] },
+    controls: [
+      { key: "turns", label: "use the wheels while turning (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 0 },
+      { key: "gate", label: "innovation gate (0 off, 1 on)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "slip", label: "each wheel slip", min: 0, max: 40, step: 1, value: 25, unit: "°/s" }
+    ],
+    readout: function (s) {
+      var run = fuRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "t = " + r.t.toFixed(0) + " s &nbsp; heading error: wheels " + r.eo.toFixed(1) + "&deg; &nbsp; calibrated gyro " + r.ec.toFixed(1) + "&deg; &nbsp; fused <b>" + r.ef.toFixed(1) +
+        "&deg;</b> (claimed sd " + r.sd.toFixed(1) + "&deg;) &nbsp; readings rejected " + r.rej;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = fuRun(s), k = Math.round(s.t * (run.length - 1)), lw = Math.round(w * 0.6);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, lw, h); ctx.clip();
+      var Rm = drawRoom(ctx, lw, h, th), X = Rm.X, Y = Rm.Y;
+      function path(fx, fy, col, width) { ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath();
+        for (var i = 0; i <= k; i++) { if (i === 0) ctx.moveTo(X(run[i][fx]), Y(run[i][fy])); else ctx.lineTo(X(run[i][fx]), Y(run[i][fy])); } ctx.stroke(); }
+      path("tx", "ty", th.ink, 4); path("ox", "oy", "#d9622b", 2); path("cx", "cy", FU_GYRO, 2); path("fx", "fy", th.accent, 2);
+      var r = run[k]; drawRoverTop(ctx, X(r.tx), Y(r.ty), r.th * Math.PI / 180, Math.max(8, Rm.u * 0.16), th);
+      ctx.restore();
+      // the right panel: the gyro's bias, and what each method believes it is
+      var gx = lw + 46, gy = 20, gw = w - gx - 14, gh = h * 0.5, lo = -0.4, hi = 0.7;
+      function BX(t) { return gx + t / 122 * gw; } function BY(b) { return gy + (hi - Math.max(lo, Math.min(hi, b))) / (hi - lo) * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillStyle = th.dim; ctx.textAlign = "right";
+      [-0.4, -0.2, 0, 0.2, 0.4, 0.6].forEach(function (b) { ctx.fillText(b.toFixed(1), gx - 4, BY(b) + 4); });
+      ctx.strokeStyle = th.line; ctx.beginPath(); ctx.moveTo(gx, BY(0)); ctx.lineTo(gx + gw, BY(0)); ctx.stroke();
+      ctx.textAlign = "center"; [0, 60, 120].forEach(function (t) { ctx.fillText(t + " s", BX(t), gy + gh + 14); });
+      function bline(key, col, width, dash) { ctx.strokeStyle = col; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.beginPath();
+        for (var i = 0; i <= k; i++) { if (i === 0) ctx.moveTo(BX(run[i].t), BY(run[i][key])); else ctx.lineTo(BX(run[i].t), BY(run[i][key])); } ctx.stroke(); ctx.setLineDash([]); }
+      bline("b", th.ink, 2); if (k >= 20) { ctx.strokeStyle = FU_GYRO; ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(BX(2), BY(run[20].cb)); ctx.lineTo(BX(run[k].t), BY(run[20].cb)); ctx.stroke(); ctx.setLineDash([]); }
+      bline("bh", th.accent, 2);
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim; ctx.fillText("gyro bias, °/s", gx, gy - 6);
+      var lines = [["where it really went", th.ink], ["heading from the wheels", "#d9622b"], ["from the calibrated gyro", FU_GYRO], ["fused", th.accent]];
+      lines.forEach(function (e, n) { ctx.fillStyle = e[1]; ctx.fillRect(gx, gy + gh + 30 + 17 * n, 14, 3); ctx.fillText(e[0], gx + 20, gy + gh + 35 + 17 * n); });
+      ctx.fillStyle = th.dim; ["in the bias plot: white is the real", "bias, dashed the start-up", "calibration, green the filter's", "estimate"].forEach(function (l, n) { ctx.fillText(l, gx, gy + gh + 112 + 14 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var real = makeRover(T, th.accent); scene.add(real.group);
+      var ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; } m.castShadow = false; });
+      scene.add(ghost.group);
+      var cols = [0xd9622b, 0x3d63c9, new T.Color(th.accent).getHex()];   // the gyro trail a deeper blue than in 2D, to stand out on the lit floor
+      var trails = cols.map(function (c, j) {   // each trail is one ribbon mesh, rebuilt when a slider changes, revealed with setDrawRange
+        var m = new T.Mesh(new T.BufferGeometry(), decal(new T.MeshStandardMaterial({ color: c, roughness: 0.6, side: T.DoubleSide }), 2 + j)); m.receiveShadow = true; m.position.z = 0.003 + 0.001 * j; scene.add(m); return m;
+      });
+      return { T: T, real: real, ghost: ghost, trails: trails };
+    },
+    update3d: function (h, s) {
+      var run = fuRun(s), k = Math.round(s.t * (run.length - 1)), r = run[k], keys = [["ox", "oy"], ["cx", "cy"], ["fx", "fy"]];
+      var key = s.turns + "/" + s.gate + "/" + s.slip;
+      if (h.key !== key) { h.key = key; h.trails.forEach(function (m, j) { m.geometry.dispose(); m.geometry = fuRibbon(h.T, run, keys[j][0], keys[j][1], 0.045); m.geometry.computeVertexNormals(); }); }
+      h.trails.forEach(function (m) { m.geometry.setDrawRange(0, 6 * k); });
+      h.real.group.position.set(r.tx, r.ty, 0); h.real.group.rotation.z = r.th * Math.PI / 180;
+      h.ghost.group.position.set(r.fx, r.fy, 0.001); h.ghost.group.rotation.z = (r.th + r.ef) * Math.PI / 180;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
