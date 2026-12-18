@@ -4686,5 +4686,138 @@
     }
   };
 
+  // ---- Part 12: the office every path planning lesson plans across (25 cm cells, printed top row first) ----
+  var OFFICE = [
+    "########################################",
+    "#............#............#............#",
+    "#............#.........................#",
+    "#............#.........................#",
+    "#............#.........................#",
+    "#............#............#............#",
+    "#............#.#########..#............#",
+    "#............#............#............#",
+    "#............#............#............#",
+    "#####...##########....#########..#######",
+    "#......................................#",
+    "#.....................##...............#",
+    "#.....................##...............#",
+    "#......................................#",
+    "########....################...#########",
+    "#...................#..................#",
+    "#...................#..................#",
+    "#...................#....#########.....#",
+    "#...................#....#########.....#",
+    "#...................#....#########.....#",
+    "#...................#..................#",
+    "#...................#..................#",
+    "#...................#..................#",
+    "########################################"
+  ], OF_CELL = 0.25, OF_COLS = 40, OF_ROWS = 24, OF_START = [4, 4], OF_GOAL = [34, 18];
+  function ofGrid(closeD) {   // a fresh copy, bottom row first: g[row][col] is '#' or '.'
+    var g = []; for (var r = OF_ROWS - 1; r >= 0; r--) g.push(OFFICE[r].split(""));
+    if (closeD) for (var c = 8; c <= 11; c++) g[9][c] = "#";
+    return g;
+  }
+  function ofFree(g, c, r) { return c >= 0 && c < OF_COLS && r >= 0 && r < OF_ROWS && g[r][c] === "."; }
+  function ofNeighbours(g, c, r, diag) {   // lesson 12.1's neighbours: [col, row, cost], no cutting corners
+    var out = [];
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue; var d = dr && dc; if (d && !diag) continue;
+      if (!ofFree(g, c + dc, r + dr)) continue;
+      if (d && (!ofFree(g, c + dc, r) || !ofFree(g, c, r + dr))) continue;
+      out.push([c + dc, r + dr, OF_CELL * (d ? Math.SQRT2 : 1)]);
+    }
+    return out;
+  }
+  function ofDraw(ctx, w, h, th, g, lw) {   // the plan: walls filled, a faint cell grid; returns cell-to-pixel functions
+    var pad = 22, u = Math.min((lw - 2 * pad) / OF_COLS, (h - 2 * pad) / OF_ROWS), ox = pad, oy = (h + OF_ROWS * u) / 2;
+    function X(c) { return ox + c * u; } function Y(r) { return oy - r * u; }
+    ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.globalAlpha = 0.5;
+    for (var c = 0; c <= OF_COLS; c++) { ctx.beginPath(); ctx.moveTo(X(c), Y(0)); ctx.lineTo(X(c), Y(OF_ROWS)); ctx.stroke(); }
+    for (var r = 0; r <= OF_ROWS; r++) { ctx.beginPath(); ctx.moveTo(X(0), Y(r)); ctx.lineTo(X(OF_COLS), Y(r)); ctx.stroke(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = th.dark ? "#8a919b" : "#5b616a";
+    for (r = 0; r < OF_ROWS; r++) for (c = 0; c < OF_COLS; c++) if (g[r][c] === "#") ctx.fillRect(X(c), Y(r + 1), u + 0.5, u + 0.5);
+    return { X: X, Y: Y, u: u, cx: function (c) { return X(c + 0.5); }, cy: function (r) { return Y(r + 0.5); } };
+  }
+  function ofFlag(ctx, x, y, u, col) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 0.4 * u); ctx.lineTo(x, y - 0.9 * u); ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 0.9 * u); ctx.lineTo(x + 0.7 * u, y - 0.65 * u); ctx.lineTo(x, y - 0.4 * u); ctx.fill(); }
+  function ofBuild3d(T, scene, th, g) {   // floor, walls one block per occupied cell, and a flag at the goal
+    var floor = new T.Mesh(new T.PlaneGeometry(40, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+    floor.receiveShadow = true; floor.position.set(5, 3, -0.001); scene.add(floor);
+    var n = 0, r, c; for (r = 0; r < OF_ROWS; r++) for (c = 0; c < OF_COLS; c++) if (g[r][c] === "#") n++;
+    var walls = new T.InstancedMesh(new T.BoxGeometry(OF_CELL, OF_CELL, 0.5), new T.MeshStandardMaterial({ color: th.dark ? 0x5b616a : 0xd6d1c7, roughness: 0.85 }), n), m = new T.Matrix4(), k = 0;
+    for (r = 0; r < OF_ROWS; r++) for (c = 0; c < OF_COLS; c++) if (g[r][c] === "#") { m.makeTranslation((c + 0.5) * OF_CELL, (r + 0.5) * OF_CELL, 0.25); walls.setMatrixAt(k++, m); }
+    walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; scene.add(walls);
+    var pole = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.8, 8), new T.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.6, roughness: 0.4 }));
+    pole.rotation.x = Math.PI / 2; pole.position.set((OF_GOAL[0] + 0.5) * OF_CELL, (OF_GOAL[1] + 0.5) * OF_CELL, 0.4); pole.castShadow = true; scene.add(pole);
+    var flag = new T.Mesh(new T.PlaneGeometry(0.22, 0.14), new T.MeshStandardMaterial({ color: 0xd9622b, side: T.DoubleSide }));
+    flag.rotation.x = Math.PI / 2; flag.position.set((OF_GOAL[0] + 0.5) * OF_CELL + 0.11, (OF_GOAL[1] + 0.5) * OF_CELL, 0.72); scene.add(flag);
+    return { walls: walls };
+  }
+
+  // ---- lesson 12.1: the office as a graph, and a flood fill from the robot ----
+  var GR_PROBES = [[4, 4], [34, 18], [21, 12], [31, 14]], grCache = {};
+  function grRun(s) {
+    var key = s.door; if (grCache[key]) return grCache[key];
+    var g = ofGrid(s.door), order = [], seen = {}, stack = [OF_START];
+    seen[OF_START[0] + "," + OF_START[1]] = true; order.push(OF_START);
+    while (stack.length) {
+      var c = stack.pop();
+      ofNeighbours(g, c[0], c[1], false).forEach(function (n) { var k = n[0] + "," + n[1]; if (seen[k]) return; seen[k] = true; order.push([n[0], n[1]]); stack.push([n[0], n[1]]); });
+    }
+    grCache[key] = { g: g, order: order, reached: !!seen[OF_GOAL[0] + "," + OF_GOAL[1]] }; return grCache[key];
+  }
+  S.grid = {
+    title: "The office as a graph, and everywhere the robot can reach",
+    animate: true,
+    aspect: 0.6,
+    duration: function () { return 9000; },
+    camera3d: { position: [5, -3.4, 9.2], target: [5, 2.8, 0] },
+    controls: [
+      { key: "connect", label: "neighbours per cell", min: 4, max: 8, step: 4, value: 8 },
+      { key: "door", label: "room D's door (0 open, 1 closed)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var R = grRun(s), n = Math.max(1, Math.round(s.t * R.order.length)), edges = 0, g = R.g;
+      for (var r = 0; r < OF_ROWS; r++) for (var c = 0; c < OF_COLS; c++) if (g[r][c] === ".") edges += ofNeighbours(g, c, r, s.connect === 8).length;
+      return "flood fill: <b>" + n + "</b> of " + R.order.length + " reachable cells marked &nbsp; goal reachable: <b>" + (R.reached ? "yes" : "no") + "</b> &nbsp; the graph: free cells as nodes, <b>" + edges / 2 + "</b> edges (" + s.connect + "-connected)";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var R = grRun(s), lw = Math.round(w * 0.8), D = ofDraw(ctx, w, h, th, R.g, lw), n = Math.max(1, Math.round(s.t * R.order.length));
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.35;
+      for (var i = 0; i < n; i++) { var q = R.order[i]; ctx.fillRect(D.X(q[0]) + 1, D.Y(q[1] + 1) + 1, D.u - 2, D.u - 2); }
+      ctx.globalAlpha = 1;
+      GR_PROBES.forEach(function (p) {
+        ofNeighbours(R.g, p[0], p[1], s.connect === 8).forEach(function (q) { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(D.cx(p[0]), D.cy(p[1])); ctx.lineTo(D.cx(q[0]), D.cy(q[1])); ctx.stroke(); ctx.fillStyle = "#d9622b"; ctx.beginPath(); ctx.arc(D.cx(q[0]), D.cy(q[1]), 2.5, 0, 7); ctx.fill(); });
+        ctx.fillStyle = th.ink; ctx.beginPath(); ctx.arc(D.cx(p[0]), D.cy(p[1]), 3.5, 0, 7); ctx.fill();
+      });
+      ctx.fillStyle = "#2a2f36"; ctx.beginPath(); ctx.arc(D.cx(OF_START[0]), D.cy(OF_START[1]), 0.8 * D.u, 0, 7); ctx.fill();
+      drawRoverTop(ctx, D.cx(OF_START[0]), D.cy(OF_START[1]), 0, 0.5 * D.u, th);
+      ofFlag(ctx, D.cx(OF_GOAL[0]), D.cy(OF_GOAL[1]), D.u, "#d9622b");
+      ctx.fillStyle = th.dim; ctx.font = "12px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      [["A", 6.5, 19.5], ["B", 19.5, 19.5], ["C", 32.5, 19.5], ["D", 10, 4.5], ["E", 29.5, 7], ["corridor", 10, 11.5]].forEach(function (l) { ctx.fillText(l[0], D.X(l[1]), D.Y(l[2])); });
+      ctx.textAlign = "left"; var lx = D.X(OF_COLS) + 14, ly = D.Y(OF_ROWS) + 10;
+      [["green: cells the", th.accent], ["flood fill has", th.accent], ["reached", th.accent], ["", th.ink], ["orange: the", "#d9622b"], ["neighbours of four", "#d9622b"], ["cells (dots): the", "#d9622b"], ["robot's, the goal's,", "#d9622b"], ["beside the pillar,", "#d9622b"], ["in C's narrow door", "#d9622b"]]
+        .forEach(function (l, k) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * k); });
+    },
+    setup3d: function (T, scene, th) {
+      var g = ofGrid(false); ofBuild3d(T, scene, th, g);
+      var door = new T.Mesh(new T.BoxGeometry(1.0, 0.06, 0.5), new T.MeshStandardMaterial({ color: th.dark ? 0x7a5f45 : 0x9c7b56, roughness: 0.7 })); door.position.set(2.5, 2.375, 0.25); door.castShadow = true; scene.add(door);
+      var tiles = new T.InstancedMesh(new T.BoxGeometry(OF_CELL * 0.92, OF_CELL * 0.92, 0.01), new T.MeshStandardMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.55 }), OF_COLS * OF_ROWS); tiles.frustumCulled = false; scene.add(tiles);
+      var lg = new T.BufferGeometry(); lg.setAttribute("position", new T.BufferAttribute(new Float32Array(64 * 6), 3));
+      var links = new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xd9622b })); scene.add(links);
+      var rover = makeRover(T, th.accent); rover.group.scale.setScalar(0.45); rover.group.position.set((OF_START[0] + 0.5) * OF_CELL, (OF_START[1] + 0.5) * OF_CELL, 0); scene.add(rover.group);
+      return { door: door, tiles: tiles, links: links, m: new T.Matrix4() };
+    },
+    update3d: function (h, s) {
+      var R = grRun(s), n = Math.max(1, Math.round(s.t * R.order.length));
+      h.door.visible = !!s.door;
+      for (var i = 0; i < n; i++) { var q = R.order[i]; h.m.makeTranslation((q[0] + 0.5) * OF_CELL, (q[1] + 0.5) * OF_CELL, 0.006); h.tiles.setMatrixAt(i, h.m); }
+      h.tiles.count = n; h.tiles.instanceMatrix.needsUpdate = true;
+      var p = h.links.geometry.attributes.position, k = 0;
+      GR_PROBES.forEach(function (c) { ofNeighbours(R.g, c[0], c[1], s.connect === 8).forEach(function (q) { p.setXYZ(2 * k, (c[0] + 0.5) * OF_CELL, (c[1] + 0.5) * OF_CELL, 0.03); p.setXYZ(2 * k + 1, (q[0] + 0.5) * OF_CELL, (q[1] + 0.5) * OF_CELL, 0.03); k++; }); });
+      p.needsUpdate = true; h.links.geometry.setDrawRange(0, 2 * k);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
