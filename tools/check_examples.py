@@ -24,8 +24,8 @@ Blocks that need tools most computers do not have carry a tag after `run`, and a
     ```bash run gz       needs Gazebo's `gz` command (Part 13)
     ```bash run arm      needs the aarch64 cross-compiler and qemu (lesson 13.5)
 
-They run with ROS_LOCALHOST_ONLY=1 and ROS_DOMAIN_ID=42, so their ROS 2 messages stay on this
-computer and do not mix with any other ROS 2 programs running on it.
+They run with ROS_LOCALHOST_ONLY=1 and ROS_DOMAIN_ID=42, and Gazebo's with GZ_PARTITION=cfr_check, so
+their messages stay on this computer and do not mix with any other ROS 2 or Gazebo programs running on it.
 """
 import glob, os, re, shutil, signal, subprocess, sys, tempfile
 
@@ -105,15 +105,29 @@ HAVE = {
     "arm": shutil.which("aarch64-linux-gnu-g++") is not None
            and (shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static")) is not None,
 }
-ENV = dict(os.environ, ROS_LOCALHOST_ONLY="1", ROS_DOMAIN_ID="42")
+ENV = dict(os.environ, ROS_LOCALHOST_ONLY="1", ROS_DOMAIN_ID="42", GZ_PARTITION="cfr_check")
 class Result:
     def __init__(self, code, out, err):
         self.returncode, self.stdout, self.stderr = code, out, err
 
+def stop_session(sid):
+    """Stops every process in session `sid`. A process group is not enough: `timeout` puts the
+    program it runs in a group of its own, but it stays in the session."""
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % entry) as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+            if int(fields[3]) == sid:   # after the name: state, ppid, pgrp, session
+                os.kill(int(entry), signal.SIGKILL)
+        except (OSError, ValueError, IndexError):
+            pass
+
 def shell(script, cwd):
     """Runs a script in bash, in a process group of its own, with what it prints going to files
     rather than pipes, so a program it left running in the background cannot hold the checker
-    up; anything still running when the script ends is stopped."""
+    up; anything of its session still running when the script ends is stopped."""
     with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
         p = subprocess.Popen(["bash", "-c", script], cwd=cwd, stdout=out, stderr=err, env=ENV,
                              start_new_session=True)
@@ -121,10 +135,7 @@ def shell(script, cwd):
             code = p.wait(timeout=300)
         except subprocess.TimeoutExpired:
             code = -1
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        stop_session(p.pid)
         out.seek(0); err.seek(0)
         return Result(code, out.read(), err.read())
 

@@ -5665,5 +5665,161 @@
     }
   };
 
+  // ---- lesson 13.3: the office as a Gazebo world, and the rover driving a square in it ----
+  // gzBlocks merges the map's wall cells into boxes exactly as the lesson's world.cpp does.
+  // GZ_TRUE is the rover's true pose (time, x, y, heading) recorded from Gazebo every 0.1 s by the
+  // lesson's drive.cpp in trace mode: [0] without deceleration limits, [1] with them. gzIdeal is the
+  // lesson's ideal.cpp, which matches Gazebo's odometry to the last digit printed.
+  var GZ_TRUE = [
+    "0.100,1.0000,0.8000,-0.0000;0.200,1.0049,0.8000,-0.0000;0.300,1.0199,0.8000,-0.0000;0.400,1.0448,0.8000,-0.0000;0.500,1.0798,0.8000,-0.0000;0.600,1.1247,0.8000,-0.0000;0.700,1.1747,0.8000,-0.0000;0.800,1.2247,0.8000,-0.0000;0.900,1.2747,0.8000,-0.0000;1.000,1.3247,0.8000,-0.0000;1.100,1.3747,0.8000,-0.0000;1.200,1.4247,0.8000,-0.0000;1.300,1.4747,0.8000,-0.0000;1.400,1.5247,0.8000,-0.0000;1.500,1.5747,0.8000,-0.0000;1.600,1.6247,0.8000,-0.0000;1.700,1.6747,0.8000,-0.0000;1.800,1.7247,0.8000,-0.0000;1.900,1.7747,0.8000,-0.0000;2.000,1.8247,0.8000,-0.0000;2.100,1.8747,0.8000,-0.0000;2.200,1.8892,0.8000,0.0106;2.300,1.8903,0.8000,0.0555;2.400,1.8922,0.8002,0.1303;2.500,1.8946,0.8006,0.2286;2.600,1.8970,0.8013,0.3286;2.700,1.8993,0.8023,0.4286;2.800,1.9015,0.8034,0.5286;2.900,1.9036,0.8048,0.6286;3.000,1.9056,0.8063,0.7286;3.100,1.9074,0.8081,0.8286;3.200,1.9090,0.8100,0.9286;3.300,1.9104,0.8121,1.0286;3.400,1.9115,0.8143,1.1286;3.500,1.9125,0.8166,1.2286;3.600,1.9132,0.8190,1.3286;3.671,1.9136,0.8207,1.3996;3.771,1.9143,0.8258,1.4070;3.871,1.9168,0.8405,1.4070;3.971,1.9208,0.8651,1.4070;4.071,1.9265,0.8996,1.4070;4.171,1.9339,0.9440,1.4070;4.271,1.9420,0.9933,1.4070;4.371,1.9502,1.0426,1.4070;4.471,1.9583,1.0919,1.4070;4.571,1.9665,1.1413,1.4070;4.671,1.9746,1.1906,1.4070;4.771,1.9828,1.2399,1.4070;4.871,1.9909,1.2893,1.4070;4.971,1.9991,1.3386,1.4070;5.071,2.0072,1.3879,1.4070;5.171,2.0154,1.4373,1.4070;5.271,2.0236,1.4866,1.4070;5.371,2.0317,1.5359,1.4070;5.471,2.0399,1.5853,1.4070;5.571,2.0480,1.6346,1.4070;5.671,2.0562,1.6839,1.4070;5.771,2.0568,1.6983,1.4215;5.871,2.0570,1.6995,1.4664;5.971,2.0571,1.7013,1.5412;6.071,2.0570,1.7038,1.6395;6.171,2.0567,1.7063,1.7395;6.271,2.0562,1.7087,1.8395;6.371,2.0554,1.7111,1.9395;6.471,2.0544,1.7134,2.0395;6.571,2.0532,1.7155,2.1395;6.671,2.0517,1.7176,2.2395;6.771,2.0501,1.7194,2.3395;6.871,2.0482,1.7211,2.4395;6.971,2.0463,1.7227,2.5395;7.071,2.0441,1.7240,2.6395;7.171,2.0419,1.7251,2.7395;7.242,2.0402,1.7257,2.8105;7.342,2.0354,1.7273,2.8173;7.442,2.0212,1.7320,2.8173;7.542,1.9976,1.7400,2.8173;7.642,1.9645,1.7511,2.8173;7.742,1.9218,1.7655,2.8173;7.842,1.8745,1.7814,2.8173;7.942,1.8271,1.7973,2.8173;8.042,1.7797,1.8132,2.8173;8.142,1.7323,1.8292,2.8173;8.242,1.6849,1.8451,2.8173;8.342,1.6375,1.8610,2.8173;8.442,1.5901,1.8770,2.8173;8.542,1.5427,1.8929,2.8173;8.642,1.4953,1.9088,2.8173;8.742,1.4479,1.9248,2.8173;8.842,1.4005,1.9407,2.8173;8.942,1.3531,1.9566,2.8173;9.042,1.3057,1.9726,2.8173;9.142,1.2583,1.9885,2.8173;9.242,1.2109,2.0044,2.8173;9.342,1.2036,2.0045,2.8080;9.442,1.2026,2.0049,2.8528;9.542,1.2008,2.0053,2.9277;9.642,1.1983,2.0057,3.0259;9.742,1.1958,2.0059,3.1259;9.842,1.1933,2.0058,-3.0573;9.942,1.1909,2.0055,-2.9573;10.042,1.1884,2.0049,-2.8573;10.142,1.1861,2.0039,-2.7576;10.242,1.1848,2.0022,-2.6656;10.342,1.1835,1.9927,-2.6004;10.442,1.1807,1.9807,-2.5048;10.542,1.1789,1.9710,-2.4051;10.642,1.1771,1.9639,-2.3054;10.742,1.1756,1.9598,-2.2055;10.813,1.1746,1.9582,-2.1346;10.913,1.1719,1.9539,-2.1283;11.013,1.1640,1.9412,-2.1283;11.113,1.1508,1.9200,-2.1283;11.213,1.1323,1.8904,-2.1283;11.313,1.1085,1.8522,-2.1283;11.413,1.0821,1.8098,-2.1283;11.513,1.0556,1.7674,-2.1283;11.613,1.0292,1.7249,-2.1283;11.713,1.0027,1.6825,-2.1283;11.813,0.9762,1.6401,-2.1283;11.913,0.9498,1.5977,-2.1283;12.013,0.9233,1.5552,-2.1283;12.113,0.8969,1.5128,-2.1283;12.213,0.8704,1.4704,-2.1283;12.313,0.8440,1.4279,-2.1283;12.413,0.8175,1.3855,-2.1283;12.513,0.7911,1.3431,-2.1283;12.613,0.7646,1.3007,-2.1283;12.713,0.7381,1.2582,-2.1283;12.813,0.7117,1.2158,-2.1283;12.913,0.7071,1.2050,-2.1149;13.013,0.7065,1.2040,-2.0701;13.113,0.7057,1.2023,-1.9952;13.213,0.7048,1.2001,-1.8969;13.313,0.7041,1.1977,-1.7969;13.413,0.7037,1.1952,-1.6969;13.513,0.7035,1.1927,-1.5969;13.613,0.7035,1.1902,-1.4969;13.713,0.7038,1.1877,-1.3969;13.813,0.7044,1.1853,-1.2969;13.913,0.7052,1.1829,-1.1969;14.013,0.7062,1.1806,-1.0969;14.113,0.7075,1.1785,-0.9969;14.213,0.7089,1.1764,-0.8969;14.313,0.7106,1.1746,-0.7969;14.384,0.7118,1.1733,-0.7259;14.484,0.7120,1.1732,-0.7198;14.584,0.7120,1.1732,-0.7198;14.684,0.7120,1.1732,-0.7198;14.784,0.7120,1.1732,-0.7198;14.884,0.7120,1.1732,-0.7198;14.984,0.7120,1.1732,-0.7198;15.084,0.7120,1.1732,-0.7198;15.184,0.7120,1.1732,-0.7198;15.284,0.7120,1.1732,-0.7198;15.384,0.7120,1.1732,-0.7198",
+    "0.100,1.0000,0.8000,-0.0000;0.200,1.0049,0.8000,-0.0000;0.300,1.0199,0.8000,-0.0000;0.400,1.0448,0.8000,-0.0000;0.500,1.0798,0.8000,-0.0000;0.600,1.1247,0.8000,-0.0000;0.700,1.1747,0.8000,-0.0000;0.800,1.2247,0.8000,-0.0000;0.900,1.2747,0.8000,-0.0000;1.000,1.3247,0.8000,-0.0000;1.100,1.3747,0.8000,-0.0000;1.200,1.4247,0.8000,-0.0000;1.300,1.4747,0.8000,-0.0000;1.400,1.5247,0.8000,-0.0000;1.500,1.5747,0.8000,-0.0000;1.600,1.6247,0.8000,-0.0000;1.700,1.6747,0.8000,-0.0000;1.800,1.7247,0.8000,-0.0000;1.900,1.7747,0.8000,-0.0000;2.000,1.8247,0.8000,-0.0000;2.100,1.8747,0.8000,-0.0000;2.200,1.9202,0.8002,0.0148;2.300,1.9563,0.8014,0.0597;2.400,1.9831,0.8039,0.1345;2.500,2.0003,0.8070,0.2328;2.600,2.0076,0.8090,0.3328;2.700,2.0099,0.8100,0.4328;2.800,2.0121,0.8111,0.5328;2.900,2.0142,0.8125,0.6328;3.000,2.0162,0.8141,0.7328;3.100,2.0179,0.8158,0.8328;3.200,2.0195,0.8178,0.9328;3.300,2.0209,0.8198,1.0328;3.400,2.0221,0.8220,1.1328;3.500,2.0230,0.8244,1.2328;3.600,2.0238,0.8267,1.3328;3.671,2.0241,0.8285,1.4038;3.771,2.0249,0.8355,1.4890;3.871,2.0257,0.8518,1.5441;3.971,2.0260,0.8774,1.5693;4.071,2.0260,0.9124,1.5710;4.171,2.0260,0.9573,1.5710;4.271,2.0260,1.0073,1.5710;4.371,2.0260,1.0573,1.5710;4.471,2.0260,1.1073,1.5710;4.571,2.0259,1.1573,1.5710;4.671,2.0259,1.2073,1.5710;4.771,2.0259,1.2573,1.5710;4.871,2.0259,1.3073,1.5710;4.971,2.0259,1.3573,1.5710;5.071,2.0259,1.4073,1.5710;5.171,2.0259,1.4573,1.5710;5.271,2.0259,1.5073,1.5710;5.371,2.0259,1.5573,1.5710;5.471,2.0259,1.6073,1.5710;5.571,2.0258,1.6573,1.5710;5.671,2.0258,1.7073,1.5710;5.771,2.0256,1.7528,1.5858;5.871,2.0244,1.7889,1.6307;5.971,2.0219,1.8157,1.7055;6.071,2.0188,1.8329,1.8038;6.171,2.0168,1.8402,1.9038;6.271,2.0159,1.8425,2.0038;6.371,2.0147,1.8447,2.1038;6.471,2.0133,1.8468,2.2038;6.571,2.0117,1.8488,2.3038;6.671,2.0100,1.8505,2.4038;6.771,2.0080,1.8521,2.5038;6.871,2.0060,1.8535,2.6038;6.971,2.0038,1.8547,2.7038;7.071,2.0014,1.8556,2.8038;7.171,1.9991,1.8563,2.9038;7.242,1.9973,1.8567,2.9748;7.342,1.9903,1.8575,3.0600;7.442,1.9740,1.8583,3.1151;7.542,1.9484,1.8586,3.1403;7.642,1.9134,1.8586,-3.1412;7.742,1.8685,1.8585,-3.1412;7.842,1.8185,1.8585,-3.1412;7.942,1.7685,1.8585,-3.1412;8.042,1.7185,1.8585,-3.1412;8.142,1.6685,1.8585,-3.1412;8.242,1.6185,1.8584,-3.1412;8.342,1.5685,1.8584,-3.1412;8.442,1.5185,1.8584,-3.1412;8.542,1.4685,1.8584,-3.1412;8.642,1.4185,1.8584,-3.1412;8.742,1.3685,1.8583,-3.1412;8.842,1.3185,1.8583,-3.1412;8.942,1.2685,1.8583,-3.1412;9.042,1.2185,1.8583,-3.1412;9.142,1.1685,1.8583,-3.1412;9.242,1.1185,1.8582,-3.1412;9.342,1.0730,1.8580,-3.1263;9.442,1.0369,1.8568,-3.0815;9.542,1.0101,1.8543,-3.0066;9.642,0.9929,1.8512,-2.9084;9.742,0.9856,1.8492,-2.8084;9.842,0.9833,1.8482,-2.7084;9.942,0.9811,1.8471,-2.6084;10.042,0.9790,1.8457,-2.5084;10.142,0.9770,1.8441,-2.4084;10.242,0.9753,1.8424,-2.3084;10.342,0.9737,1.8404,-2.2084;10.442,0.9723,1.8383,-2.1084;10.542,0.9711,1.8361,-2.0084;10.642,0.9702,1.8338,-1.9084;10.742,0.9695,1.8314,-1.8084;10.813,0.9691,1.8297,-1.7374;10.913,0.9683,1.8227,-1.6522;11.013,0.9675,1.8064,-1.5971;11.113,0.9672,1.7808,-1.5719;11.213,0.9673,1.7458,-1.5702;11.313,0.9673,1.7008,-1.5702;11.413,0.9673,1.6508,-1.5702;11.513,0.9673,1.6008,-1.5702;11.613,0.9674,1.5508,-1.5702;11.713,0.9674,1.5008,-1.5702;11.813,0.9674,1.4508,-1.5702;11.913,0.9675,1.4008,-1.5702;12.013,0.9675,1.3508,-1.5702;12.113,0.9675,1.3008,-1.5702;12.213,0.9676,1.2508,-1.5702;12.313,0.9676,1.2008,-1.5702;12.413,0.9676,1.1508,-1.5702;12.513,0.9677,1.1008,-1.5702;12.613,0.9677,1.0508,-1.5702;12.713,0.9677,1.0008,-1.5702;12.813,0.9677,0.9508,-1.5702;12.913,0.9680,0.9054,-1.5553;13.013,0.9692,0.8693,-1.5105;13.113,0.9717,0.8425,-1.4356;13.213,0.9748,0.8252,-1.3374;13.313,0.9768,0.8180,-1.2374;13.413,0.9778,0.8157,-1.1374;13.513,0.9789,0.8134,-1.0374;13.613,0.9803,0.8114,-0.9374;13.713,0.9819,0.8094,-0.8374;13.813,0.9837,0.8076,-0.7374;13.913,0.9856,0.8061,-0.6374;14.013,0.9877,0.8047,-0.5374;14.113,0.9899,0.8035,-0.4374;14.213,0.9922,0.8026,-0.3374;14.313,0.9946,0.8018,-0.2374;14.384,0.9963,0.8015,-0.1664;14.484,0.9984,0.8012,-0.0812;14.584,0.9998,0.8012,-0.0261;14.684,1.0004,0.8011,-0.0009;14.784,1.0005,0.8011,0.0008;14.884,1.0005,0.8011,0.0008;14.984,1.0005,0.8011,0.0008;15.084,1.0005,0.8011,0.0008;15.184,1.0005,0.8011,0.0008;15.284,1.0005,0.8011,0.0008;15.384,1.0005,0.8011,0.0008"
+  ];
+  var GZ_START = [1.0, 0.8], GZ_PI = 3.14159265358979323846;
+  function gzBlocks() {
+    if (gzBlocks.out) return gzBlocks.out;
+    var done = [], open = [];
+    for (var r = 0; r < OF_ROWS; r++) {
+      var row = OFFICE[r], runs = [], c = 0;
+      while (c < row.length) { if (row[c] !== "#") { c++; continue; } var st = c; while (c < row.length && row[c] === "#") c++; runs.push({ c0: st, c1: c, r0: r, r1: r + 1 }); }
+      var next = [];
+      runs.forEach(function (run) {
+        for (var i = 0; i < open.length; i++) { var b = open[i]; if (b.c0 === run.c0 && b.c1 === run.c1 && b.r1 === r) { b.r1 = r + 1; next.push(b); open[i] = { c0: -1 }; return; } }
+        next.push(run);
+      });
+      open.forEach(function (b) { if (b.c0 >= 0) done.push(b); });
+      open = next;
+    }
+    open.forEach(function (b) { done.push(b); });
+    gzBlocks.out = done.map(function (b) {
+      var sx = (b.c1 - b.c0) * OF_CELL, sy = (b.r1 - b.r0) * OF_CELL;
+      return { x: b.c0 * OF_CELL + sx / 2, y: (OF_ROWS - b.r1) * OF_CELL + sy / 2, sx: sx, sy: sy };
+    });
+    return gzBlocks.out;
+  }
+  function gzTrue(lim) {
+    if (!gzTrue.c) gzTrue.c = {};
+    if (gzTrue.c[lim]) return gzTrue.c[lim];
+    gzTrue.c[lim] = GZ_TRUE[lim].split(";").map(function (r) { var a = r.split(",").map(Number); return { t: a[0], x: a[1], y: a[2], h: a[3] }; });
+    return gzTrue.c[lim];
+  }
+  function gzIdeal(lim) {   // the pose from the wheels, at the same moments as the recording
+    if (!gzIdeal.c) gzIdeal.c = {};
+    if (gzIdeal.c[lim]) return gzIdeal.c[lim];
+    var x = 0, y = 0, h = 0, v = 0, w = 0, vc = 0, wc = 0, dec = lim ? 1.0 : 1e9, tdec = lim ? 3.0 : 1e9, dt = 0.001, t = 0, out = [];
+    function drive(nv, nw, seconds) {
+      var steps = Math.round(seconds / dt);
+      while (steps > 0) {
+        var now = Math.min(100, steps);
+        for (var i = 0; i < now; i++) {
+          v = Math.min(Math.max(vc, v - dec * dt), v + 1.0 * dt); w = Math.min(Math.max(wc, w - tdec * dt), w + 3.0 * dt);
+          vc = nv; wc = nw;
+          x += v * Math.cos(h) * dt; y += v * Math.sin(h) * dt; h += w * dt;
+        }
+        steps -= now; t += now * dt;
+        out.push({ t: t, x: GZ_START[0] + x, y: GZ_START[1] + y, h: h });
+      }
+    }
+    drive(0, 0, 0.1);
+    for (var k = 0; k < 4; k++) { drive(0.5, 0, 2.0); drive(0, 1, GZ_PI / 2); }
+    drive(0, 0, 1.0);
+    gzIdeal.c[lim] = out; return out;
+  }
+  function gzAt(s) {
+    var tr = gzTrue(s.limits), id = gzIdeal(s.limits), n = tr.length, f = s.t * (n - 1), i = Math.min(n - 2, Math.floor(f)), u = f - i;
+    if (s.t >= 1) { i = n - 2; u = 1; }
+    function mix(a, b) { var dh = Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h)); return { t: a.t + (b.t - a.t) * u, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, h: a.h + dh * u }; }
+    var T = mix(tr[i], tr[i + 1]), O = mix(id[i], id[i + 1]);
+    var dh = Math.atan2(Math.sin(T.h - O.h), Math.cos(T.h - O.h));
+    return { tr: tr, id: id, k: i + u, T: T, O: O, gap: Math.hypot(T.x - O.x, T.y - O.y), dh: dh };
+  }
+  function gzDeg(h) { var d = Math.atan2(Math.sin(h), Math.cos(h)) * 180 / GZ_PI; return (Math.abs(d) < 0.05 ? 0 : d).toFixed(1); }
+  var GZ_TINTS = [0x8a6f4e, 0x5f7f8f, 0x7f6a8f, 0x6f8a5a, 0x9a5f55, 0x55808a];
+  S.gzworld = {
+    title: "The office in Gazebo: where the wheels say the rover is, and where it is",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 9000; },
+    camera3d: { position: [-0.4, -1.4, 3.4], target: [1.6, 1.4, 0] },
+    zoom: [1.0, 16],
+    controls: [
+      { key: "limits", label: "deceleration limits (0 off: stops at once, 1 on)", min: 0, max: 1, step: 1, value: 1 },
+      { key: "boxes", label: "colour each SDF box (0 no, 1 yes)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var A = gzAt(s), T = A.T, O = A.O;
+      return "sim t = " + T.t.toFixed(1) + " s &nbsp; true (" + T.x.toFixed(3) + ", " + T.y.toFixed(3) + ") " + gzDeg(T.h) + "° &nbsp; from the wheels (" + O.x.toFixed(3) + ", " + O.y.toFixed(3) + ") " + gzDeg(O.h) + "°" +
+        " &nbsp; apart <b>" + (A.gap * 100).toFixed(1) + " cm</b>, <b>" + Math.abs(A.dh * 180 / GZ_PI).toFixed(1) + "°</b> &nbsp; " + gzBlocks().length + " boxes for " + 245 + " wall cells";
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = gzAt(s), blocks = gzBlocks(), lw = w * 0.52, pad = 10, u = Math.min((lw - 2 * pad) / 10, (h - 2 * pad) / 6);
+      function X(x) { return pad + x * u; } function Y(y) { return pad + (6 - y) * u; }
+      ctx.fillStyle = th.card; ctx.fillRect(X(0), Y(6), 10 * u, 6 * u);
+      blocks.forEach(function (b, i) {
+        ctx.fillStyle = s.boxes ? "#" + GZ_TINTS[i % GZ_TINTS.length].toString(16).padStart(6, "0") : th.dim;
+        ctx.fillRect(X(b.x - b.sx / 2), Y(b.y + b.sy / 2), b.sx * u, b.sy * u);
+        if (s.boxes) { ctx.strokeStyle = th.ink; ctx.lineWidth = 1; ctx.strokeRect(X(b.x - b.sx / 2), Y(b.y + b.sy / 2), b.sx * u, b.sy * u); }
+      });
+      var zx0 = 0.55, zy0 = 0.45, zs = 1.95;
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 1.5; ctx.strokeRect(X(zx0), Y(zy0 + zs), zs * u, zs * u);
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(X(A.T.x), Y(A.T.y), 3, 0, 7); ctx.fill();
+      // the zoomed square: the true path, the wheels' path, both robots
+      var zx = lw + 16, zw = w - zx - 8, U = Math.min(zw, h - 20) / zs;
+      function ZX(x) { return zx + (x - zx0) * U; } function ZY(y) { return 10 + (zy0 + zs - y) * U; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(ZX(zx0), ZY(zy0 + zs), zs * U, zs * U);
+      blocks.forEach(function (b) {
+        var x0 = Math.max(zx0, b.x - b.sx / 2), x1 = Math.min(zx0 + zs, b.x + b.sx / 2), y0 = Math.max(zy0, b.y - b.sy / 2), y1 = Math.min(zy0 + zs, b.y + b.sy / 2);
+        if (x1 > x0 && y1 > y0) { ctx.fillStyle = th.dim; ctx.fillRect(ZX(x0), ZY(y1), (x1 - x0) * U, (y1 - y0) * U); }
+      });
+      function path(list, upto, col, dash) {
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(dash ? [5, 4] : []); ctx.beginPath();
+        for (var i = 0; i <= Math.min(list.length - 1, Math.ceil(upto)); i++) { var p = list[i]; if (i === 0) ctx.moveTo(ZX(p.x), ZY(p.y)); else ctx.lineTo(ZX(p.x), ZY(p.y)); }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      path(A.id, A.k, th.dim, true); path(A.tr, A.k, th.accent, false);
+      function robot(p, col, fill) {
+        ctx.save(); ctx.translate(ZX(p.x), ZY(p.y)); ctx.rotate(-p.h);
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = fill ? 0.85 : 1;
+        if (fill) { ctx.fillStyle = col; ctx.fillRect(-0.25 * U, -0.15 * U, 0.5 * U, 0.3 * U); } else { ctx.setLineDash([4, 3]); ctx.strokeRect(-0.25 * U, -0.15 * U, 0.5 * U, 0.3 * U); ctx.setLineDash([]); }
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0.3 * U, 0); ctx.stroke();
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
+      robot(A.O, th.dim, false); robot(A.T, th.accent, true);
+      ctx.fillStyle = th.dim; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.textAlign = "left";
+      ctx.fillText("solid: true path (Gazebo)   dashed: from the wheels", zx, h - 4);
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(5, 3, -0.001); scene.add(floor);
+      var plain = new T.MeshStandardMaterial({ color: th.dark ? 0x5b616a : 0xd6d1c7, roughness: 0.85 }), boxes = [];
+      gzBlocks().forEach(function (b, i) {
+        var tint = new T.MeshStandardMaterial({ color: GZ_TINTS[i % GZ_TINTS.length], roughness: 0.8 });
+        var m = new T.Mesh(new T.BoxGeometry(b.sx, b.sy, 0.5), plain); m.position.set(b.x, b.y, 0.25); m.castShadow = m.receiveShadow = true;
+        m.userData = { plain: plain, tint: tint }; scene.add(m); boxes.push(m);
+      });
+      var rover = makeRover(T, th.accent); rover.group.scale.set(0.9, 0.85, 0.9); scene.add(rover.group);
+      var ghost = new T.Mesh(new T.BoxGeometry(0.5, 0.3, 0.12), new T.MeshStandardMaterial({ color: new T.Color(th.dark ? "#c9ced6" : "#5f5b53"), transparent: true, opacity: 0.35, depthWrite: false }));
+      scene.add(ghost);
+      function line(col, dashed) {
+        var g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(200 * 3), 3));
+        var mat = dashed ? new T.LineDashedMaterial({ color: col, dashSize: 0.06, gapSize: 0.04 }) : new T.LineBasicMaterial({ color: col });
+        var l = new T.Line(g, mat); scene.add(l); return l;
+      }
+      return { boxes: boxes, rover: rover, ghost: ghost, truePath: line(new T.Color(th.accent), false), wheelPath: line(new T.Color(th.dark ? "#c9ced6" : "#5f5b53"), true) };
+    },
+    update3d: function (h, s) {
+      var A = gzAt(s), Tp = A.T, O = A.O;
+      h.boxes.forEach(function (m) { m.material = s.boxes ? m.userData.tint : m.userData.plain; });
+      h.rover.group.position.set(Tp.x, Tp.y, 0); h.rover.group.rotation.z = Tp.h;
+      h.ghost.position.set(O.x, O.y, 0.32); h.ghost.rotation.z = O.h;
+      function fill(l, list) {
+        var pos = l.geometry.attributes.position, n = Math.min(list.length, Math.ceil(A.k) + 1);
+        for (var i = 0; i < n; i++) pos.setXYZ(i, list[i].x, list[i].y, 0.01);
+        pos.needsUpdate = true; l.geometry.setDrawRange(0, n); l.geometry.computeBoundingSphere();
+        if (l.computeLineDistances) l.computeLineDistances();
+      }
+      fill(h.truePath, A.tr); fill(h.wheelPath, A.id);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
