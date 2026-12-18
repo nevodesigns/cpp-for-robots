@@ -4295,5 +4295,148 @@
     }
   };
 
+  // ---- lesson 11.4: an occupancy grid built from a lap of the room, from true or drifting poses ----
+  var OG_BOXES = [[0, 0, 6, 5], [2.5, 4.4, 3.5, 5.0], [4.0, 2.0, 4.8, 2.6], [1.8, 2.9, 2.1, 3.2]], OG_TROLLEY = [2.7, 1.7, 3.3, 2.3], ogCache = {};
+  function ogWalls(boxes) {
+    var w = []; boxes.forEach(function (b) { w.push([b[0], b[1], b[2], b[1]], [b[2], b[1], b[2], b[3]], [b[2], b[3], b[0], b[3]], [b[0], b[3], b[0], b[1]]); }); return w;
+  }
+  function ogCast(walls, x, y, ang) {   // lesson 11.3's ray casting, up to the lidar's 6 m
+    var dx = Math.cos(ang), dy = Math.sin(ang), best = 6;
+    for (var i = 0; i < walls.length; i++) {
+      var w = walls[i], ex = w[2] - w[0], ey = w[3] - w[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
+      var fx = w[0] - x, fy = w[1] - y, t = (fx * ey - fy * ex) / den, u = (fx * dy - fy * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+    }
+    return best;
+  }
+  function ogRun(s) {
+    var key = s.drift + "/" + s.cell; if (ogCache[key]) return ogCache[key];
+    var cell = s.cell, X0 = -0.4, Y0 = -0.4, cols = Math.round(6.8 / cell), rows = Math.round(5.8 / cell), L = new Float32Array(cols * rows);
+    var room = ogWalls(OG_BOXES), withT = ogWalls(OG_BOXES.concat([OG_TROLLEY])), gn = kfRng(4242);
+    function idx(x, y) { var c = Math.floor((x - X0) / cell), r = Math.floor((y - Y0) / cell); return c < 0 || c >= cols || r < 0 || r >= rows ? -1 : r * cols + c; }
+    function upd(c, d) { L[c] = Math.max(-5, Math.min(5, L[c] + d)); }
+    var truth = [], C = [[1, 1], [5.2, 1], [5.2, 3.8], [1, 3.8], [1, 1]];
+    for (var k = 0; k < 4; k++) {
+      var dx = C[k + 1][0] - C[k][0], dy = C[k + 1][1] - C[k][1], n = Math.round(Math.hypot(dx, dy) / 0.25);
+      for (var j = 0; j < n; j++) truth.push({ x: C[k][0] + dx * j / n, y: C[k][1] + dy * j / n, h: Math.atan2(dy, dx) });
+    }
+    var wall = new Uint8Array(cols * rows);   // the cells a true wall runs through, to score the map against
+    room.forEach(function (w) { var len = Math.hypot(w[2] - w[0], w[3] - w[1]); for (var q = 0; q <= len; q += 0.02) { var c = idx(w[0] + (w[2] - w[0]) * q / len, w[1] + (w[3] - w[1]) * q / len); if (c >= 0) wall[c] = 1; } });
+    function near(c, r, f) { for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var c2 = c + b, r2 = r + a; if (c2 >= 0 && c2 < cols && r2 >= 0 && r2 < rows && f(r2 * cols + c2)) return true; } return false; }
+    var c00 = idx(0, 0), c11 = idx(5.99, 4.99), out = [], bel = { x: truth[0].x, y: truth[0].y, h: truth[0].h }, err = 0;
+    for (k = 0; k < truth.length; k++) {
+      var tr = truth[k];
+      if (k > 0) {
+        var mx = tr.x - truth[k - 1].x, my = tr.y - truth[k - 1].y; err += s.drift * Math.PI / 180 * Math.hypot(mx, my);
+        bel.x += mx * Math.cos(err) - my * Math.sin(err); bel.y += mx * Math.sin(err) + my * Math.cos(err);
+      }
+      bel.h = tr.h + err;
+      var trolley = k >= 4 && k <= 14, world = trolley ? withT : room, ranges = [];
+      for (var b = 0; b < 72; b++) {
+        var a = b * 5 * Math.PI / 180, rg = ogCast(world, tr.x, tr.y, tr.h + a), hit = rg < 6; rg += 0.02 * gn(); ranges.push(rg);
+        var ang = bel.h + a, last = -1;
+        for (var st = 0; st < rg - cell / 2; st += cell / 4) { var c = idx(bel.x + st * Math.cos(ang), bel.y + st * Math.sin(ang)); if (c < 0 || c === last) continue; upd(c, -0.4); last = c; }
+        if (hit) { c = idx(bel.x + rg * Math.cos(ang), bel.y + rg * Math.sin(ang)); if (c >= 0) upd(c, 0.85); }
+      }
+      var found = 0, walls = 0, fw = 0, unk = 0;
+      for (var r = 0; r < rows; r++) for (var cc = 0; cc < cols; cc++) {
+        var i = r * cols + cc;
+        if (wall[i]) { walls++; if (near(cc, r, function (m) { return L[m] > 0.6; })) found++; }
+        if (L[i] > 0.6 && !near(cc, r, function (m) { return wall[m]; })) fw++;
+        if (Math.abs(L[i]) <= 0.6 && i >= c00 && i <= c11 && cc >= c00 % cols && cc <= c11 % cols) unk++;
+      }
+      out.push({ k: k, tx: tr.x, ty: tr.y, th: tr.h, bx: bel.x, by: bel.y, bh: bel.h, ranges: ranges, trolley: trolley, L: Float32Array.from(L), found: found, walls: walls, fw: fw, unk: unk });
+    }
+    out.cols = cols; out.rows = rows; out.cell = cell; out.X0 = X0; out.Y0 = Y0;
+    ogCache[key] = out; return out;
+  }
+  function ogShade(l, dark) {   // ROS's colours: white free, black occupied, grey unknown
+    var p = 1 - 1 / (1 + Math.exp(l)), v = dark ? Math.round(14 + 206 * (1 - p)) : Math.round(18 + 234 * (1 - p));   // unknown, p = 0.5, is a middle grey
+    return "rgb(" + v + "," + v + "," + v + ")";
+  }
+  S.ogrid = {
+    title: "A map drawn one beam at a time",
+    animate: true,
+    aspect: 0.68,
+    duration: function () { return 16000; },
+    camera3d: { position: [3, -3.6, 6.4], target: [3, 2.3, 0] },
+    controls: [
+      { key: "drift", label: "heading drift", min: 0, max: 2, step: 0.25, value: 0, unit: "° per metre", digits: 2 },
+      { key: "cell", label: "cell size", min: 0.1, max: 0.3, step: 0.05, value: 0.2, unit: "m", digits: 2 }
+    ],
+    readout: function (s) {
+      var run = ogRun(s), r = run[Math.round(s.t * (run.length - 1))];
+      return "scan " + (r.k + 1) + " of " + run.length + (r.trolley ? " (trolley parked)" : "") + " &nbsp; believed pose <b>" + (100 * Math.hypot(r.bx - r.tx, r.by - r.ty)).toFixed(0) + " cm</b> out" +
+        " &nbsp; walls found <b>" + r.found + "</b> of " + r.walls + " &nbsp; false walls <b>" + r.fw + "</b> &nbsp; unknown in the room " + r.unk;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var run = ogRun(s), r = run[Math.round(s.t * (run.length - 1))], lw = Math.round(w * 0.7), R = drawRoom(ctx, lw, h, th), X = R.X, Y = R.Y, cs = run.cell * R.u;
+      for (var row = 0; row < run.rows; row++) for (var col = 0; col < run.cols; col++) {
+        var l = r.L[row * run.cols + col], cx = run.X0 + (col + 0.5) * run.cell, cy = run.Y0 + (row + 0.5) * run.cell;
+        if (l === 0 && (cx < 0 || cx > 6 || cy < 0 || cy > 5)) continue;   // no evidence, outside the room: leave the page blank
+        ctx.fillStyle = ogShade(l, th.dark); ctx.fillRect(X(run.X0 + col * run.cell), Y(run.Y0 + (row + 1) * run.cell), cs + 0.5, cs + 0.5);
+      }
+      ctx.strokeStyle = "#c2412d"; ctx.globalAlpha = 0.28; ctx.lineWidth = 1;
+      for (var b = 0; b < 72; b++) { var a = r.bh + b * 5 * Math.PI / 180; ctx.beginPath(); ctx.moveTo(X(r.bx), Y(r.by)); ctx.lineTo(X(r.bx + r.ranges[b] * Math.cos(a)), Y(r.by + r.ranges[b] * Math.sin(a))); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.strokeStyle = th.accent; ctx.lineWidth = 1.5;
+      OG_BOXES.concat(r.trolley ? [OG_TROLLEY] : []).forEach(function (bx, n) { ctx.setLineDash(n === 4 ? [4, 3] : []); ctx.strokeRect(X(bx[0]), Y(bx[3]), (bx[2] - bx[0]) * R.u, (bx[3] - bx[1]) * R.u); });
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#2a2f36"; ctx.beginPath(); ctx.arc(X(r.tx), Y(r.ty), Math.max(7, R.u * 0.13) * 1.5, 0, 7); ctx.fill();   // a dark disc, so the robot shows on white floor
+      drawRoverTop(ctx, X(r.tx), Y(r.ty), r.th, Math.max(7, R.u * 0.13), th);
+      if (s.drift > 0) { ctx.strokeStyle = "#d9622b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(r.bx), Y(r.by), 7, 0, 7); ctx.stroke(); }
+      ctx.textAlign = "left"; ctx.font = "12px ui-monospace, Menlo, monospace";
+      var lx = X(6) + 0.5 * R.u, ly = Y(5) + 6;
+      [["the map, cell by", th.ink], ["cell: black occupied,", th.ink], ["white free, grey", th.ink], ["unknown", th.ink], ["", th.ink], ["green outlines: the", th.accent], ["real walls and", th.accent], ["furniture (dashed:", th.accent], ["the trolley)", th.accent], ["", th.ink], ["red: this scan's", "#c2412d"], ["72 beams, drawn", "#c2412d"], ["from the pose the", "#c2412d"], ["robot believes", "#c2412d"], ["", th.ink], ["orange ring: that", "#d9622b"], ["believed pose", "#d9622b"]]
+        .forEach(function (l, n) { ctx.fillStyle = l[1]; ctx.fillText(l[0], lx, ly + 15 * n); });
+    },
+    setup3d: function (T, scene, th) {
+      makeRoom(T, scene, th);
+      var wood = new T.MeshStandardMaterial({ color: th.dark ? 0x6b5a46 : 0xa88d6a, roughness: 0.8 });
+      var cab = new T.Mesh(new T.BoxGeometry(1.0, 0.6, 1.0), wood); cab.position.set(3, 4.7, 0.5); cab.castShadow = cab.receiveShadow = true; scene.add(cab);
+      var table = new T.Group(), top = new T.Mesh(new T.BoxGeometry(0.8, 0.6, 0.04), wood); top.position.set(4.4, 2.3, 0.72); top.castShadow = true; table.add(top);
+      [[4.04, 2.04], [4.76, 2.04], [4.04, 2.56], [4.76, 2.56]].forEach(function (p) { var leg = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.7), wood); leg.position.set(p[0], p[1], 0.35); leg.castShadow = true; table.add(leg); });
+      var skirt = new T.Mesh(new T.BoxGeometry(0.8, 0.6, 0.3), new T.MeshStandardMaterial({ color: th.dark ? 0x4e4236 : 0x8a7352, roughness: 0.9 })); skirt.position.set(4.4, 2.3, 0.15); table.add(skirt);   // a low shelf, so the lidar sees a solid box
+      scene.add(table);
+      var pillar = new T.Mesh(new T.BoxGeometry(0.3, 0.3, 1.4), new T.MeshStandardMaterial({ color: th.dark ? 0x5b616a : 0xbdb8ae, roughness: 0.9 })); pillar.position.set(1.95, 3.05, 0.7); pillar.castShadow = pillar.receiveShadow = true; scene.add(pillar);
+      var trolley = new T.Group(), steel = new T.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.7, roughness: 0.35 });
+      var bed = new T.Mesh(new T.BoxGeometry(0.6, 0.6, 0.3), new T.MeshStandardMaterial({ color: 0x3d6f9c, roughness: 0.6 })); bed.position.set(3, 2, 0.3); bed.castShadow = true; trolley.add(bed);
+      var handle = new T.Mesh(new T.BoxGeometry(0.03, 0.6, 0.03), steel); handle.position.set(2.7, 2, 0.75); trolley.add(handle);
+      [1.72, 2.28].forEach(function (y) { var post = new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.6), steel); post.position.set(2.7, y, 0.45); trolley.add(post); });
+      scene.add(trolley);
+      var tile = new T.BoxGeometry(1, 1, 1), N = 70 * 60;
+      var cells = new T.InstancedMesh(tile, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, transparent: true, opacity: 0.9 }), N);
+      cells.instanceColor = new T.InstancedBufferAttribute(new Float32Array(3 * N), 3); scene.add(cells);
+      var rover = makeRover(T, th.accent), ghost = makeRover(T, th.accent);
+      ghost.group.traverse(function (m) { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; } m.castShadow = false; });
+      scene.add(rover.group); scene.add(ghost.group);
+      var beams = [], mat = new T.LineBasicMaterial({ color: 0xc2412d, transparent: true, opacity: 0.45 });
+      for (var b = 0; b < 72; b++) { var g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3)); var l = new T.Line(g, mat); scene.add(l); beams.push(l); }
+      return { trolley: trolley, cells: cells, rover: rover, ghost: ghost, beams: beams, m: new T.Matrix4(), c: new T.Color(), dark: th.dark };
+    },
+    update3d: function (h, s) {
+      var run = ogRun(s), r = run[Math.round(s.t * (run.length - 1))], n = 0, cs = run.cell;
+      h.trolley.visible = r.trolley;
+      for (var row = 0; row < run.rows; row++) for (var col = 0; col < run.cols; col++) {
+        var l = r.L[row * run.cols + col]; if (Math.abs(l) < 0.2) continue;
+        var p = 1 - 1 / (1 + Math.exp(l)), x = run.X0 + (col + 0.5) * cs, y = run.Y0 + (row + 0.5) * cs;
+        if (p > 0.5) {   // occupied: a dark block, taller the surer the map is
+          var ht = 0.04 + 0.5 * (p - 0.5); h.m.makeScale(cs * 0.94, cs * 0.94, ht); h.m.setPosition(x, y, ht / 2 + 0.004);
+          h.c.setRGB(0.1, 0.1, 0.11);
+        } else {         // free: a thin pale tile on the floor, whiter the surer
+          h.m.makeScale(cs * 0.94, cs * 0.94, 0.008); h.m.setPosition(x, y, 0.006);
+          var v = 0.55 + 0.45 * (0.5 - p) * 2; if (h.dark) v *= 0.55; h.c.setRGB(v, v, v * 0.98);
+        }
+        h.cells.setMatrixAt(n, h.m); h.cells.setColorAt(n, h.c); n++;
+      }
+      h.cells.count = n; h.cells.instanceMatrix.needsUpdate = true; h.cells.instanceColor.needsUpdate = true;
+      h.rover.group.position.set(r.tx, r.ty, 0); h.rover.group.rotation.z = r.th;
+      h.ghost.group.position.set(r.bx, r.by, 0.002); h.ghost.group.rotation.z = r.bh; h.ghost.group.visible = s.drift > 0;
+      h.beams.forEach(function (ln, b) {
+        var a = r.bh + b * 5 * Math.PI / 180, q = ln.geometry.attributes.position;
+        q.setXYZ(0, r.bx, r.by, 0.33); q.setXYZ(1, r.bx + r.ranges[b] * Math.cos(a), r.by + r.ranges[b] * Math.sin(a), 0.33); q.needsUpdate = true;
+      });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
