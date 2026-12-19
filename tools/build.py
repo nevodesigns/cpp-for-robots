@@ -12,6 +12,7 @@ A lesson is course/<part>/<lesson>.md: a header of `key: value` lines, a line
     ```cpp run           an example with a Run button; the block after it,
     ```input             (optional) what is typed in while it runs, fed to it
     ```cpp file a.h      one file of a program in several files, shown with its name
+    ```cpp file a.h folded   the same, for a file repeated from an earlier lesson: shown closed
     ```bash run          commands run in a folder holding the lesson's files so far;
                          an ```output block after it is what the last one prints
     ```output            fenced as output, is what it printed when written
@@ -171,8 +172,12 @@ def render(md, page):
             if "file" in info[1:]:
                 # one file of a program in several files, shown with its name
                 name = info[info.index("file") + 1]
-                out.append('<div class="codefile"><div class="bar"><span>%s</span></div>'
-                           '<pre><code class="lang-%s">%s</code></pre></div>' % (esc(name), esc(lang), esc(text)))
+                block = ('<div class="codefile"><div class="bar"><span>%s</span></div>'
+                         '<pre><code class="lang-%s">%s</code></pre></div>' % (esc(name), esc(lang), esc(text)))
+                if "folded" in info[1:]:   # a file met in an earlier lesson: there, but closed
+                    block = ('<details class="fold"><summary>%s, as in an earlier lesson (open to read it)</summary>%s</details>'
+                             % (esc(name), block))
+                out.append(block)
                 continue
             if lang == "bash" and "run" in info[1:]:
                 out.append('<div class="codefile term"><div class="bar"><span>Terminal</span></div>'
