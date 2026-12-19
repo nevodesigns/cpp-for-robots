@@ -6150,5 +6150,171 @@
     }
   };
 
+  // ---- lesson 13.5: the same frame decoded by a laptop build and a board build ----
+  // cbPath repeats drive.cpp: the speed byte as the code reads it, 10 deg/s, lesson 8.1's motion
+  // in 1 ms steps for 10 s, keeping every 100th pose. In the room of the demo (6 m by 5 m round
+  // the start) a path stops where the rover, 0.28 m to its corners, would touch a wall.
+  var CB_ROOM = { x0: -3, x1: 3, y0: -2.5, y1: 2.5 }, CB_REACH = 0.28;
+  var CB_X86 = [["endbr64", "f3 0f 1e fa"], ["mulsd", "f2 0f 59 0d 00 00 00 00"], ["subsd", "f2 0f 5c c1"], ["ret", "c3"]];
+  var CB_ARM = [["adrp", "90 00 00 00"], ["ldr", "fd 40 00 02"], ["fmsub", "1f 42 80 20"], ["ret", "d6 5f 03 c0"]];
+  function cbSigned(b) { return b > 127 ? b - 256 : b; }
+  function cbPath(cm) {
+    if (!cbPath.c) cbPath.c = {}; if (cbPath.c[cm] !== undefined) return cbPath.c[cm];
+    var v = cm / 100.0, w = 10 * 3.141592653589793 / 180.0, x = 0, y = 0, f = 0, pts = [{ x: 0, y: 0, f: 0 }], hit = -1;
+    for (var i = 1; i <= 10000; i++) {
+      x += v * Math.cos(f) * 0.001; y += v * Math.sin(f) * 0.001; f += w * 0.001;
+      if (hit < 0 && (x - CB_REACH < CB_ROOM.x0 || x + CB_REACH > CB_ROOM.x1 || y - CB_REACH < CB_ROOM.y0 || y + CB_REACH > CB_ROOM.y1)) hit = i / 1000;
+      if (i % 100 === 0) pts.push({ x: x, y: y, f: f });
+    }
+    return (cbPath.c[cm] = { cm: cm, pts: pts, hit: hit, end: { x: x, y: y, f: f } });
+  }
+  function cbAt(s) {
+    var b = Math.round(s.byte), lap = cbSigned(b), brd = s.fixed ? cbSigned(b) : b, t = s.t * 10;
+    function at(P) {
+      var tt = P.hit >= 0 ? Math.min(t, P.hit) : t, c = tt * 10, k = Math.min(99, Math.floor(c)), u = c - k, a = P.pts[k], z = P.pts[k + 1];
+      return { x: a.x + (z.x - a.x) * u, y: a.y + (z.y - a.y) * u, f: a.f + (z.f - a.f) * u, k: c, stopped: P.hit >= 0 && t >= P.hit };
+    }
+    var L = cbPath(lap), B = cbPath(brd);
+    return { b: b, t: t, L: L, B: B, l: at(L), r: at(B) };
+  }
+  function cbHex(b) { return (b < 16 ? "0" : "") + b.toString(16).toUpperCase(); }
+
+  S.crossbuild = {
+    title: "One frame, two builds: the laptop and the rover's board",
+    animate: true,
+    aspect: 0.46,
+    duration: function () { return 6000; },
+    camera3d: { position: [-0.5, -6.4, 5.2], target: [0, 0.2, 0] },
+    zoom: [1.5, 30],
+    controls: [
+      { key: "byte", label: "speed byte from the motor board (0 to 255; 240 is 0xF0)", min: 0, max: 255, step: 1, value: 240 },
+      { key: "fixed", label: "the code reads it as (0 plain char, 1 std::int8_t)", min: 0, max: 1, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var A = cbAt(s);
+      function where(p, P) { return "(" + p.x.toFixed(2) + ", " + p.y.toFixed(2) + ")" + (p.stopped ? " <b>hit the wall at " + P.hit.toFixed(1) + " s</b>" : ""); }
+      return "byte 0x" + cbHex(A.b) + " &nbsp; laptop reads <b>" + A.L.cm + " cm/s</b>, board reads <b>" + A.B.cm + " cm/s</b>" +
+        (A.L.cm === A.B.cm ? " (the same)" : " <span class=\"over\">(different)</span>") +
+        " &nbsp; t = " + A.t.toFixed(1) + " s &nbsp; laptop " + where(A.l, A.L) + " &nbsp; board " + where(A.r, A.B);
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = cbAt(s), red = "#c2412d", grey = th.dark ? "#c9ced6" : "#5f5b53", mono = "ui-monospace, Menlo, monospace";
+      // the room, from above, on the left
+      var R = CB_ROOM, mw = w * 0.5, u = Math.min((mw - 30) / (R.x1 - R.x0), (h - 40) / (R.y1 - R.y0)), ox = 16 - R.x0 * u, oy = 16 + R.y1 * u;
+      function X(x) { return ox + x * u; } function Y(y) { return oy - y * u; }
+      ctx.fillStyle = th.dark ? "#23272c" : "#f1eee7"; ctx.fillRect(X(R.x0), Y(R.y1), (R.x1 - R.x0) * u, (R.y1 - R.y0) * u);
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+      for (var gx = Math.ceil(R.x0); gx <= R.x1; gx++) { ctx.beginPath(); ctx.moveTo(X(gx), Y(R.y0)); ctx.lineTo(X(gx), Y(R.y1)); ctx.stroke(); }
+      for (var gy = Math.ceil(R.y0); gy <= R.y1; gy++) { ctx.beginPath(); ctx.moveTo(X(R.x0), Y(gy)); ctx.lineTo(X(R.x1), Y(gy)); ctx.stroke(); }
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 4; ctx.strokeRect(X(R.x0), Y(R.y1), (R.x1 - R.x0) * u, (R.y1 - R.y0) * u);
+      ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("the room, 6 m by 5 m; 1 m grid", X(R.x0), Y(R.y0) + 6);
+      function path(P, p, col, dash) {
+        ctx.save(); ctx.beginPath(); ctx.rect(X(R.x0), Y(R.y1), (R.x1 - R.x0) * u, (R.y1 - R.y0) * u); ctx.clip();
+        ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash ? [6, 4] : []); ctx.beginPath(); ctx.moveTo(X(0), Y(0));
+        var n = Math.floor(p.k); for (var i = 1; i <= n; i++) ctx.lineTo(X(P.pts[i].x), Y(P.pts[i].y));
+        ctx.lineTo(X(p.x), Y(p.y)); ctx.stroke(); ctx.restore();
+      }
+      function robot(p, col, ghost) {
+        ctx.save(); ctx.translate(X(p.x), Y(p.y)); ctx.rotate(-p.f);
+        ctx.globalAlpha = ghost ? 0.55 : 1; ctx.fillStyle = col; ctx.fillRect(-0.28 * u, -0.18 * u, 0.56 * u, 0.36 * u);
+        ctx.fillStyle = th.dark ? "#17191c" : "#ffffff"; ctx.beginPath(); ctx.moveTo(0.22 * u, 0); ctx.lineTo(0.08 * u, 0.09 * u); ctx.lineTo(0.08 * u, -0.09 * u); ctx.fill();
+        ctx.restore();
+        if (p.stopped) { ctx.strokeStyle = red; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), 0.42 * u, 0, 7); ctx.stroke(); }
+      }
+      path(A.L, A.l, grey, true); path(A.B, A.r, th.accent, false);
+      robot(A.l, grey, true); robot(A.r, th.accent, false);
+      // the frame and what each build makes of it, on the right
+      var x0 = mw + 16, cw = w - x0 - 14, y = 18, bw = Math.min(46, cw / 10);
+      ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = th.dim; ctx.font = "11px " + mono;
+      ctx.fillText("the frame from the motor board", x0, y); y += 18;
+      ["A5", cbHex(A.b), "0A"].forEach(function (t, i) {
+        ctx.strokeStyle = i === 1 ? th.accent : th.line; ctx.lineWidth = i === 1 ? 2.5 : 1.5; ctx.strokeRect(x0 + i * (bw + 6), y, bw, 26);
+        ctx.fillStyle = th.ink; ctx.textAlign = "center"; ctx.font = "600 13px " + mono; ctx.fillText(t, x0 + i * (bw + 6) + bw / 2, y + 13);
+      });
+      ctx.textAlign = "left"; ctx.font = "11px " + mono; ctx.fillStyle = th.dim;
+      ctx.fillText("start, speed, turn", x0 + 3 * (bw + 6) + 4, y + 13); y += 40;
+      var bitw = Math.min(26, cw / 9);
+      for (var k = 0; k < 8; k++) {
+        var bit = (A.b >> (7 - k)) & 1;
+        ctx.fillStyle = bit ? (k === 0 ? red : th.accent) : "transparent"; ctx.fillRect(x0 + k * bitw, y, bitw - 3, 22);
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(x0 + k * bitw, y, bitw - 3, 22);
+        ctx.fillStyle = bit ? (th.dark ? "#17191c" : "#ffffff") : th.dim; ctx.textAlign = "center"; ctx.fillText(bit, x0 + k * bitw + (bitw - 3) / 2, y + 11);
+      }
+      ctx.textAlign = "left"; ctx.fillStyle = th.dim;
+      ctx.fillText(A.b > 127 ? "top bit set: signed and unsigned disagree" : "top bit clear: both mean the same", x0, y + 36); y += 60;
+      function card(title, sub, cm, col) {
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x0, y, cw, 46);
+        ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.fillText(title, x0 + 10, y + 14); ctx.fillText(sub, x0 + 10, y + 32);
+        ctx.fillStyle = th.ink; ctx.font = "700 15px " + mono; ctx.textAlign = "right";
+        ctx.fillText((cm / 100).toFixed(2) + " m/s " + (cm < 0 ? "back" : cm > 0 ? "forward" : ""), x0 + cw - 10, y + 23); ctx.textAlign = "left";
+        y += 56;
+      }
+      card("laptop build (x86-64)", "char is signed: " + A.L.cm + " cm/s", A.L.cm, grey);
+      card("board build (aarch64)", (s.fixed ? "std::int8_t: " : "char is unsigned: ") + A.B.cm + " cm/s", A.B.cm, A.B.cm === A.L.cm ? th.accent : red);
+      // the same line of C++ as each processor's instructions, each box as wide as its bytes
+      ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.fillText("return v - w * 0.2;  as instructions (box width = bytes)", x0, y + 4); y += 16;
+      var bu = Math.min(30, (cw - 140) / 17);
+      [["x86-64", CB_X86], ["aarch64", CB_ARM]].forEach(function (row) {
+        var xx = x0 + 62; ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.fillText(row[0], x0, y + 13);
+        row[1].forEach(function (ins) {
+          var n = ins[1].split(" ").length, bwid = n * bu;
+          ctx.strokeStyle = ins[0] === "fmsub" ? th.accent : th.line; ctx.lineWidth = ins[0] === "fmsub" ? 2 : 1; ctx.strokeRect(xx, y, bwid - 2, 26);
+          ctx.fillStyle = th.ink; ctx.textAlign = "center"; ctx.fillText(ins[0], xx + (bwid - 2) / 2, y + 13);
+          xx += bwid;
+        });
+        var tot = 0; row[1].forEach(function (ins) { tot += ins[1].split(" ").length; });
+        ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.fillText(tot + " bytes", xx + 8, y + 13);
+        y += 32;
+      });
+      ctx.textAlign = "left";
+    },
+    setup3d: function (T, scene, th) {
+      var R = CB_ROOM;
+      var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.set(0, 0, -0.002); scene.add(floor);
+      var grid = new T.GridHelper(6, 6, th.dark ? 0x3b414a : 0xc9c4b8, th.dark ? 0x3b414a : 0xc9c4b8); grid.rotation.x = Math.PI / 2; grid.scale.set(1, 1, 5 / 6); grid.position.z = 0.001; scene.add(grid);
+      var wall = new T.MeshStandardMaterial({ color: th.dark ? 0x5b616a : 0xd6d1c7, roughness: 0.85 });
+      [[0, R.y1 + 0.05, 6.2, 0.1], [0, R.y0 - 0.05, 6.2, 0.1], [R.x0 - 0.05, 0, 0.1, 5], [R.x1 + 0.05, 0, 0.1, 5]].forEach(function (b) {
+        var m = new T.Mesh(new T.BoxGeometry(b[2], b[3], 0.6), wall); m.position.set(b[0], b[1], 0.3); m.castShadow = m.receiveShadow = true; scene.add(m);
+      });
+      var rover = makeRover(T, th.accent); scene.add(rover.group);
+      var board = new T.Mesh(new T.BoxGeometry(0.085, 0.056, 0.012), new T.MeshStandardMaterial({ color: 0x1f6b3a, roughness: 0.6 }));
+      board.position.set(-0.12, 0, 0.29); board.castShadow = true; rover.group.add(board);   // the Pi on the deck
+      var ghost = new T.Mesh(new T.BoxGeometry(0.56, 0.36, 0.3), new T.MeshStandardMaterial({ color: new T.Color(th.dark ? "#c9ced6" : "#5f5b53"), transparent: true, opacity: 0.3, depthWrite: false }));
+      scene.add(ghost);
+      function line(col, dashed) {
+        var g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(102 * 3), 3));
+        var mat = dashed ? new T.LineDashedMaterial({ color: col, dashSize: 0.08, gapSize: 0.06 }) : new T.LineBasicMaterial({ color: col });
+        var l = new T.Line(g, mat); scene.add(l); return l;
+      }
+      var ring = new T.Mesh(new T.RingGeometry(0.42, 0.48, 40), new T.MeshBasicMaterial({ color: 0xc2412d, side: T.DoubleSide }));
+      ring.position.z = 0.01; scene.add(ring);
+      var signB = rgSign(T, th, 1.4), signL = rgSign(T, th, 1.4); scene.add(signB); scene.add(signL);
+      return { rover: rover, ghost: ghost, ring: ring, signB: signB, signL: signL, th: th, pathB: line(new T.Color(th.accent), false), pathL: line(new T.Color(th.dark ? "#c9ced6" : "#5f5b53"), true) };
+    },
+    update3d: function (h, s) {
+      var A = cbAt(s);
+      h.rover.group.position.set(A.r.x, A.r.y, 0); h.rover.group.rotation.z = A.r.f;
+      var spin = A.r.stopped ? 0 : A.B.cm / 100 * A.t / h.rover.radius;
+      h.rover.wheels.forEach(function (w) { w.rotation.y = spin; });
+      h.ghost.position.set(A.l.x, A.l.y, 0.17); h.ghost.rotation.z = A.l.f;
+      h.ring.visible = A.r.stopped; h.ring.position.x = A.r.x; h.ring.position.y = A.r.y;
+      function fill(l, P, p) {
+        var pos = l.geometry.attributes.position, n = Math.floor(p.k) + 1;
+        for (var i = 0; i < n; i++) pos.setXYZ(i, P.pts[i].x, P.pts[i].y, 0.012);
+        pos.setXYZ(n, p.x, p.y, 0.012);
+        pos.needsUpdate = true; l.geometry.setDrawRange(0, n + 1); l.geometry.computeBoundingSphere();
+        if (l.computeLineDistances) l.computeLineDistances();
+      }
+      fill(h.pathB, A.B, A.r); fill(h.pathL, A.L, A.l);
+      var same = A.B.cm === A.L.cm;
+      h.signB.position.set(A.r.x, A.r.y, same ? 1.5 : 1.0); h.signL.position.set(A.l.x, A.l.y, 1.0);
+      h.signL.visible = !same;
+      rgWrite(h.signB, same ? "board and laptop" : "on the board", A.r.stopped ? "hit the wall" : (A.B.cm / 100).toFixed(2) + " m/s", !same);
+      rgWrite(h.signL, "laptop test", A.l.stopped ? "hit the wall" : (A.L.cm / 100).toFixed(2) + " m/s", false);
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
