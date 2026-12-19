@@ -6316,5 +6316,156 @@
     }
   };
 
+  // ---- Part 14: the six-joint arm ----
+  // A6_J is the arm of arm.hpp: each joint's origin (straight up from the joint before) and axis.
+  // a6Frames(q) repeats Arm::frames: seven frames, each { p: position, R: rotation (rows) }.
+  var A6_J = [[0.10, "z"], [0.20, "y"], [0.35, "y"], [0.15, "z"], [0.15, "y"], [0.08, "z"]], A6_TOOL = 0.12;
+  var A6_LIM = [170, 120, 150, 170, 120, 180];
+  var A6_NAMES = ["base", "shoulder", "elbow", "forearm", "wrist", "flange", "tool"];
+  var A6_RGB = ["#d0432f", "#3a9b52", "#3b74d4"];   // x, y, z, as RViz draws them
+  function a6Mul(A, B) { var C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]; return C; }
+  function a6Rot(axis, t) { var c = Math.cos(t), s = Math.sin(t); return axis === "z" ? [[c, -s, 0], [s, c, 0], [0, 0, 1]] : [[c, 0, s], [0, 1, 0], [-s, 0, c]]; }
+  function a6Frames(q) {
+    var R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], p = [0, 0, 0], out = [];
+    for (var i = 0; i < 6; i++) {
+      var d = A6_J[i][0]; p = [p[0] + R[0][2] * d, p[1] + R[1][2] * d, p[2] + R[2][2] * d];
+      R = a6Mul(R, a6Rot(A6_J[i][1], q[i])); out.push({ p: p, R: R });
+    }
+    out.push({ p: [p[0] + R[0][2] * A6_TOOL, p[1] + R[1][2] * A6_TOOL, p[2] + R[2][2] * A6_TOOL], R: R });
+    return out;
+  }
+  function a6Deg(s) { return [s.j1, s.j2, s.j3, s.j4, s.j5, s.j6].map(function (d) { return d * Math.PI / 180; }); }
+
+  // A table 1.3 m by 1.1 m, its top at z = 0 where the arm stands, on legs to a floor 0.75 m below.
+  function makeTable(T, th) {
+    var g = new T.Group();
+    var floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+    floor.position.z = -0.75; floor.receiveShadow = true; g.add(floor);
+    var wood = new T.MeshStandardMaterial({ color: th.dark ? 0x4d535c : 0xd8d0c0, roughness: 0.7 }), leg = new T.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.6, roughness: 0.4 });
+    var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+    var top = new T.Mesh(new Rounded(1.3, 1.1, 0.04, 3, 0.008), wood); top.position.set(0.35, 0, -0.02); top.castShadow = top.receiveShadow = true; g.add(top);
+    [[-0.25, -0.5], [-0.25, 0.5], [0.95, -0.5], [0.95, 0.5]].forEach(function (p) {
+      var m = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.71), leg); m.position.set(p[0], p[1], -0.395); m.castShadow = true; g.add(m);
+    });
+    return g;
+  }
+
+  // The arm in three.js: one group per joint, nested as the joints are, so turning a group turns
+  // everything after it. Light painted links, dark joint housings, a two-finger gripper.
+  function makeArm6(T, th) {
+    var light = new T.MeshStandardMaterial({ color: 0xe4e7eb, metalness: 0.15, roughness: 0.42 });
+    var dark = new T.MeshStandardMaterial({ color: 0x2b3037, metalness: 0.35, roughness: 0.45 });
+    var paint = new T.MeshStandardMaterial({ color: new T.Color(th.accent), metalness: 0.1, roughness: 0.5 });
+    var metal = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.85, roughness: 0.3 });
+    function put(parent, mesh) { mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; }
+    function upright(parent, rTop, rBottom, z0, len, mat) {   // a cylinder along z, from z0 up
+      var m = put(parent, new T.Mesh(new T.CylinderGeometry(rTop, rBottom, len, 40), mat)); m.rotation.x = Math.PI / 2; m.position.z = z0 + len / 2; return m;
+    }
+    function across(parent, r, len, z, mat) {   // a cylinder along y, centred at height z: a joint housing
+      var m = put(parent, new T.Mesh(new T.CylinderGeometry(r, r, len, 40), mat)); m.position.z = z;
+      [-1, 1].forEach(function (side) { var c = put(parent, new T.Mesh(new T.CylinderGeometry(r * 0.72, r * 0.72, 0.008, 40), paint)); c.position.set(0, side * (len / 2 + 0.004), z); });
+      return m;
+    }
+    var root = new T.Group();
+    upright(root, 0.1, 0.11, 0, 0.09, dark);
+    upright(root, 0.1, 0.1, 0.09, 0.01, paint);
+    var g = [], parent = root;
+    for (var i = 0; i < 6; i++) { var n = new T.Group(); n.position.z = A6_J[i][0]; parent.add(n); g.push(n); parent = n; }
+    upright(g[0], 0.085, 0.09, 0, 0.05, light); upright(g[0], 0.062, 0.072, 0.05, 0.12, light); across(g[0], 0.075, 0.17, 0.2, dark);
+    upright(g[1], 0.048, 0.058, 0.05, 0.25, light); across(g[1], 0.062, 0.15, 0.35, dark);
+    upright(g[2], 0.044, 0.05, 0.05, 0.095, light); upright(g[2], 0.046, 0.046, 0.142, 0.008, paint);
+    upright(g[3], 0.04, 0.044, 0, 0.11, light); across(g[3], 0.046, 0.11, 0.15, dark);
+    upright(g[4], 0.036, 0.04, 0.035, 0.035, light);
+    upright(g[5], 0.042, 0.042, -0.012, 0.012, metal);
+    var body = put(g[5], new T.Mesh(new T.BoxGeometry(0.05, 0.11, 0.045), dark)); body.position.z = 0.0225;
+    var fingers = [-1, 1].map(function (side) {
+      var f = put(g[5], new T.Mesh(new T.BoxGeometry(0.02, 0.012, 0.075), metal)); f.position.set(0, side * 0.03, 0.0825);
+      var pad = put(f, new T.Mesh(new T.BoxGeometry(0.021, 0.004, 0.03), paint)); pad.position.set(0, -side * 0.007, -0.02);
+      f.userData.side = side; return f;
+    });
+    var tool = new T.Group(); tool.position.z = A6_TOOL; g[5].add(tool);
+    return {
+      group: root, joints: g, tool: tool,
+      set: function (q) { g[0].rotation.z = q[0]; g[1].rotation.y = q[1]; g[2].rotation.y = q[2]; g[3].rotation.z = q[3]; g[4].rotation.y = q[4]; g[5].rotation.z = q[5]; },
+      grip: function (gap) { fingers.forEach(function (f) { f.position.y = f.userData.side * (gap / 2 + 0.006); }); }
+    };
+  }
+  // Short x, y and z arrows (red, green, blue), drawn over everything so they are never hidden.
+  function makeAxes(T, len) {
+    var g = new T.Group();
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(function (d, i) {
+      var geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array([0, 0, 0, d[0] * len, d[1] * len, d[2] * len]), 3));
+      var l = new T.Line(geo, new T.LineBasicMaterial({ color: new T.Color(A6_RGB[i]), depthTest: false, transparent: true }));
+      l.renderOrder = 10; g.add(l);
+    });
+    return g;
+  }
+
+  // ---- lesson 14.1: the arm, joint by joint ----
+  S.arm3d = {
+    title: "Six joints, seven frames: the arm's forward kinematics",
+    aspect: 0.46,
+    camera3d: { position: [1.25, -1.15, 0.85], target: [0.2, 0, 0.42] },
+    zoom: [0.6, 6],
+    controls: [
+      { key: "j1", label: "base", min: -170, max: 170, step: 1, value: 30, unit: "°" },
+      { key: "j2", label: "shoulder", min: -120, max: 120, step: 1, value: 40, unit: "°" },
+      { key: "j3", label: "elbow", min: -150, max: 150, step: 1, value: 100, unit: "°" },
+      { key: "j4", label: "forearm", min: -170, max: 170, step: 1, value: 0, unit: "°" },
+      { key: "j5", label: "wrist", min: -120, max: 120, step: 1, value: 40, unit: "°" },
+      { key: "j6", label: "flange", min: -180, max: 180, step: 1, value: 0, unit: "°" },
+      { key: "axes", label: "frames (0 hidden, 1 shown)", min: 0, max: 1, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var F = a6Frames(a6Deg(s)), t = F[6].p, w = F[4].p, R = F[6].R;
+      function v(a) { return "(" + a.map(function (x) { return (Math.abs(x) < 5e-4 ? 0 : x).toFixed(3); }).join(", ") + ")"; }
+      return "tool <b>" + v(t) + "</b> m &nbsp; tool's z axis " + v([R[0][2], R[1][2], R[2][2]]) + " &nbsp; wrist " + v(w) + (t[2] < 0 ? " &nbsp; <span class=\"over\">(below the table top)</span>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var F = a6Frames(a6Deg(s)), mono = "ui-monospace, Menlo, monospace", pw = w / 2;
+      var views = [{ name: "from the side: x across, z up", a: 0, b: 2, x0: 0, lo: [-0.75, -0.1], hi: [1.0, 1.2] },
+                   { name: "from above: x across, y up", a: 0, b: 1, x0: pw, lo: [-0.75, -0.8], hi: [1.0, 0.8] }];
+      views.forEach(function (V) {
+        var u = Math.min((pw - 30) / (V.hi[0] - V.lo[0]), (h - 44) / (V.hi[1] - V.lo[1])), ox = V.x0 + 15 - V.lo[0] * u, oy = 14 + V.hi[1] * u;
+        function X(p) { return ox + p[V.a] * u; } function Y(p) { return oy - p[V.b] * u; }
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+        for (var gx = Math.ceil(V.lo[0] * 4) / 4; gx <= V.hi[0]; gx += 0.25) { ctx.beginPath(); ctx.moveTo(ox + gx * u, oy - V.lo[1] * u); ctx.lineTo(ox + gx * u, oy - V.hi[1] * u); ctx.stroke(); }
+        for (var gy = Math.ceil(V.lo[1] * 4) / 4; gy <= V.hi[1]; gy += 0.25) { ctx.beginPath(); ctx.moveTo(ox + V.lo[0] * u, oy - gy * u); ctx.lineTo(ox + V.hi[0] * u, oy - gy * u); ctx.stroke(); }
+        if (V.b === 2) { ctx.fillStyle = th.dark ? "#4d535c" : "#d8d0c0"; ctx.fillRect(ox - 0.3 * u, oy, 1.3 * u, 0.03 * u); }
+        else {   // the ring of table the tool can reach pointing down (reach.cpp: 0.143 to 0.642 m)
+          ctx.fillStyle = th.accent; ctx.globalAlpha = 0.14; ctx.beginPath();   // the base turns ±170°: a 20° slice behind is left out
+          for (var a = -170; a <= 170; a += 2) ctx.lineTo(ox + 0.642 * u * Math.cos(a * Math.PI / 180), oy - 0.642 * u * Math.sin(a * Math.PI / 180));
+          for (var b = 170; b >= -170; b -= 2) ctx.lineTo(ox + 0.143 * u * Math.cos(b * Math.PI / 180), oy - 0.143 * u * Math.sin(b * Math.PI / 180));
+          ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+          ctx.strokeStyle = th.dark ? "#6b727c" : "#b7b2a6"; ctx.strokeRect(ox - 0.3 * u, oy - 0.55 * u, 1.3 * u, 1.1 * u);
+        }
+        var pts = [[0, 0, 0]].concat(F.map(function (f) { return f.p; }));
+        ctx.strokeStyle = th.ink; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(X(pts[0]), Y(pts[0]));
+        pts.forEach(function (p) { ctx.lineTo(X(p), Y(p)); }); ctx.stroke(); ctx.lineCap = "butt";
+        F.forEach(function (f, i) {
+          if (s.axes) for (var k = 0; k < 3; k++) {
+            var e = [f.p[0] + f.R[0][k] * 0.08, f.p[1] + f.R[1][k] * 0.08, f.p[2] + f.R[2][k] * 0.08];
+            ctx.strokeStyle = A6_RGB[k]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(f.p), Y(f.p)); ctx.lineTo(X(e), Y(e)); ctx.stroke();
+          }
+          ctx.fillStyle = i === 6 ? th.accent : (th.dark ? "#e8eaed" : "#ffffff"); ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(X(f.p), Y(f.p), i === 6 ? 4 : 5, 0, 7); ctx.fill(); ctx.stroke();
+        });
+        ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText(V.name + (V.b === 1 ? "; shaded: table it can pick from" : "") + "; grid 0.25 m", V.x0 + 15, h - 22);
+      });
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTable(T, th));
+      var arm = makeArm6(T, th); scene.add(arm.group); arm.grip(0.05);
+      var axes = arm.joints.concat([arm.tool]).map(function (j) { var a = makeAxes(T, 0.1); j.add(a); return a; });
+      var baseAxes = makeAxes(T, 0.15); scene.add(baseAxes); axes.push(baseAxes);
+      return { arm: arm, axes: axes };
+    },
+    update3d: function (h, s) {
+      h.arm.set(a6Deg(s));
+      h.axes.forEach(function (a) { a.visible = !!s.axes; });
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();

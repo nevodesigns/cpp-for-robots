@@ -692,3 +692,15 @@ Its demo, `crossbuild`, has sliders for the speed byte (0 to 255) and how the co
 
 Checker: the lesson alone, 12 examples, 0 wrong.
 CI on Ubuntu 24.04 (GCC 13) ran the arm blocks too: 256 examples checked there, 0 wrong (ros and gz blocks skipped). Locally: 267 examples. PART 13 COMPLETE.
+
+## 19 December 2026: Part 14 begins; lesson 14.1, arm geometry in 3D
+
+Owner: "OK GOOD BUILD ALL 14 TAKE YOUR TIME PLAN AND BUILD". The Part 14 plan is in the local handoff notes. Installed here and usable in `bash run ros` blocks: robot_state_publisher, joint_state_publisher, tf2_ros, check_urdf, KDL, ros2_control with mock hardware and joint_trajectory_controller, MoveIt 2 with OMPL.
+
+One arm for all of Part 14, in arm.hpp: six revolute joints (base z 0.10 m, shoulder y 0.20, elbow y 0.35, forearm z 0.15, wrist y 0.15, flange z 0.08, tool point 0.12 further), pointing straight up at zero, limits ±170, ±120, ±150, ±170, ±120, ±180°. Shared JS: A6_J, a6Frames (matches the C++ to the millimetre), makeTable, makeArm6 (nested groups per joint, light links, dark housings, accent caps, a two-finger gripper with grip(gap)), makeAxes.
+
+Lesson 14.1 teaches pose and degrees of freedom (seven-joint redundant arms named), joints and links, the arm as a chain of fixed offsets and turns (Translation3d * AngleAxisd), the tool centre point, rotation columns as the tool's axes, the spherical wrist, the workspace by sampling, URDF (check_urdf; robot_state_publisher, joint_state_publisher and tf2_echo give the tool at [0.362, 0.209, 0.138], as fk.cpp does), and Denavit-Hartenberg parameters (this arm's standard DH table, found by a search over offsets and signs and checked in C++: largest difference over 1000 poses 5.8e-16, and the tool frame is the same).
+
+Results: at zero the tool is at 1.15 m; at (30, 40, 100, 0, 40, 0)° it is at (0.362, 0.209, 0.138), pointing straight down, its x axis at −150°. Three settings of the last three joints leave the wrist centre at (0.362, 0.209, 0.338). Sampling 289081 shoulder and elbow angles half a degree apart, 413 put the tool within 2 mm of the table pointing down: it can pick from 0.143 to 0.642 m in front of its base. Tasks: a forearm 5 cm longer gives 0.150 to 0.693 m; pointing 45° below the horizontal gives 0.211 to 0.772 m.
+
+Found while checking: `tf2_echo` runs until stopped, and `timeout` returns 124 when it stops a program, which the checker counts as a failure; `timeout --preserve-status -s INT 4` returns the program's own status, 0 after a clean Ctrl+C. Its demo, `arm3d`: six joint sliders and frames on or off; 2D a side view and a top view with the reachable ring of table (the 20° slice behind left out); 3D the arm on a table with RViz-coloured frames at every joint. Checker: the lesson alone, 4 examples, 0 wrong.
