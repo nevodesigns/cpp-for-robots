@@ -6658,5 +6658,128 @@
     }
   };
 
+  // ---- lesson 14.4: holding the arm against gravity ----
+  // jcHold is dynamics.hpp's holding_torque, jcInertia its felt_inertia, jcRun hold.cpp's
+  // simulation (1 kHz, 6 s), with the controllers of the lesson and its tasks.
+  var JC_MASS = [[1, 0.175, 1.2], [2, 0.15, 0.8], [4, 0.10, 0.5]], JC_P1 = [0, 30, 90, 0, 60, 0], JC_P2 = [0, 50, 60, 0, 70, 0];
+  var JC_KD = { 150: 21, 300: 30, 450: 37, 600: 42 }, JC_NAMES = ["PD", "PID", "PD + gravity", "PD + gravity + I"];
+  function jcAxis(F, i) { var R = F[i].R; return A6_J[i][1] === "z" ? [R[0][2], R[1][2], R[2][2]] : [R[0][1], R[1][1], R[2][1]]; }
+  function jcAt(F, m) { var f = F[m[0]]; return [f.p[0] + f.R[0][2] * m[1], f.p[1] + f.R[1][2] * m[1], f.p[2] + f.R[2][2] * m[1]]; }
+  function jcHold(q, payload) {
+    var F = a6Frames(q), tau = [0, 0, 0, 0, 0, 0];
+    function up(c, kg, last) {
+      for (var i = 0; i <= last; i++) {
+        var z = jcAxis(F, i), o = F[i].p, r = [c[0] - o[0], c[1] - o[1], c[2] - o[2]], w = -9.81 * kg;
+        // (r × (0, 0, w)) = (r_y w, −r_x w, 0); z · that
+        tau[i] -= z[0] * r[1] * w - z[1] * r[0] * w;
+      }
+    }
+    JC_MASS.forEach(function (m) { up(jcAt(F, m), m[2], m[0]); });
+    if (payload > 0) up(F[6].p, payload, 5);
+    return tau;
+  }
+  function jcInertia(q, i) {
+    var F = a6Frames(q), z = jcAxis(F, i), o = F[i].p, I = 100 * 100 * 3e-5;
+    JC_MASS.forEach(function (m) {
+      if (m[0] < i) return;
+      var c = jcAt(F, m), r = [c[0] - o[0], c[1] - o[1], c[2] - o[2]], d = r[0] * z[0] + r[1] * z[1] + r[2] * z[2];
+      var p = [r[0] - d * z[0], r[1] - d * z[1], r[2] - d * z[2]]; I += m[2] * (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+    });
+    return I;
+  }
+  function jcQ(u) { u = Math.max(0, Math.min(1, u)); return u * u * u * (10 - 15 * u + 6 * u * u); }
+  function jcQd(u) { return u <= 0 || u >= 1 ? 0 : 30 * u * u * (1 - u) * (1 - u); }
+  function jcRun(mode, load, Kp) {
+    var key = [mode, load, Kp].join("|"); if (!jcRun.c) jcRun.c = {}; if (jcRun.c[key]) return jcRun.c[key];
+    var d2r = Math.PI / 180, P1 = JC_P1.map(function (x) { return x * d2r; }), P2 = JC_P2.map(function (x) { return x * d2r; });
+    var pitch = [1, 2, 4], inertia = pitch.map(function (i) { return jcInertia(P1, i); }), Kd = JC_KD[Kp], Ki = 1500;
+    var q = P1.slice(), speed = [0, 0, 0, 0, 0, 0], integ = [0, 0, 0, 0, 0, 0], out = [];
+    for (var k = 0; k <= 6000; k++) {
+      var t = k * 0.001, payload = t >= 4.0 ? load : 0, u = (t - 1.0) / 1.5, want = [], ws = [];
+      for (var i = 0; i < 6; i++) { want.push(P1[i] + (P2[i] - P1[i]) * jcQ(u)); ws.push((P2[i] - P1[i]) * jcQd(u) / 1.5); }
+      var g = jcHold(q, payload), model = jcHold(q, 0), sent = [0, 0, 0, 0, 0, 0];
+      if (k % 20 === 0) {
+        var a = a6Frames(q)[6].p, b = a6Frames(want)[6].p;
+        out.push({ t: t, q: q.slice(), want: want, err: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 1000, tau: null, payload: payload });
+      }
+      for (var n = 0; n < 3; n++) {
+        var j = pitch[n], e = want[j] - q[j], tau = Kp * e + Kd * (ws[j] - speed[j]);
+        if (mode === 1 || mode === 3) tau += Ki * integ[j];
+        if (mode >= 2) tau += model[j];
+        var s = Math.max(-20, Math.min(20, tau));
+        if (mode !== 0 && mode !== 2 && s === tau) integ[j] += e * 0.001;
+        sent[j] = s;
+        var acc = (s - 0.5 * speed[j] - g[j]) / inertia[n]; speed[j] += acc * 0.001; q[j] += speed[j] * 0.001;
+      }
+      if (k % 20 === 0) out[out.length - 1].tau = [sent[1], sent[2], sent[4]];
+    }
+    return (jcRun.c[key] = out);
+  }
+  function jcState(s) { var R = jcRun(s.mode, s.load, s.kp), k = Math.min(R.length - 1, Math.round(s.t * (R.length - 1))); return { R: R, k: k, r: R[k] }; }
+  S.jointctl = {
+    title: "Holding an arm up: PD, PID and gravity compensation",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 9000; },
+    camera3d: { position: [0.55, -1.7, 0.85], target: [0.3, 0, 0.45] },
+    zoom: [0.6, 6],
+    controls: [
+      { key: "mode", label: "controller (0 PD, 1 PID, 2 PD + gravity, 3 PD + gravity + I)", min: 0, max: 3, step: 1, value: 0 },
+      { key: "load", label: "payload picked up at 4 s", min: 0, max: 3, step: 0.5, value: 0.5, digits: 1, unit: "kg" },
+      { key: "kp", label: "stiffness Kp", min: 150, max: 600, step: 150, value: 300, unit: "N m/rad" }
+    ],
+    readout: function (s) {
+      var A = jcState(s), r = A.r;
+      return JC_NAMES[s.mode] + ": t = " + r.t.toFixed(2) + " s &nbsp; tool <b>" + r.err.toFixed(2) + " mm</b> from where it should be &nbsp; torques: shoulder " + r.tau[0].toFixed(2) + ", elbow " + r.tau[1].toFixed(2) + ", wrist " + r.tau[2].toFixed(2) + " N m" + (r.tau.some(function (x) { return Math.abs(x) >= 20; }) ? " &nbsp; <span class=\"over\">at the 20 N m limit</span>" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = jcState(s), r = A.r, mono = "ui-monospace, Menlo, monospace", lw = w * 0.42, red = "#c2412d";
+      // the arm from the side, the plan dashed, magnified errors shown as they are
+      var u = Math.min((lw - 30) / 0.95, (h - 60) / 1.0), ox = 20 + 0.15 * u, oy = h - 40;
+      function X(p) { return ox + p[0] * u; } function Y(p) { return oy - p[2] * u; }
+      ctx.fillStyle = th.dark ? "#4d535c" : "#d8d0c0"; ctx.fillRect(ox - 0.15 * u, oy, 0.95 * u, 5);
+      [[r.want, th.dim, [5, 4], 3], [r.q, th.ink, [], 5]].forEach(function (L) {
+        var pts = [[0, 0, 0]].concat(a6Frames(L[0]).map(function (f) { return f.p; }));
+        ctx.strokeStyle = L[1]; ctx.lineWidth = L[3]; ctx.setLineDash(L[2]); ctx.lineCap = "round"; ctx.beginPath();
+        pts.forEach(function (p, i) { if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = "butt";
+      });
+      var tp = a6Frames(r.q)[6].p;
+      if (r.payload > 0) { var bs = 0.05 + 0.02 * r.payload; ctx.fillStyle = "#c9a273"; ctx.fillRect(X(tp) - bs / 2 * u, Y(tp), bs * u, bs * u); }
+      ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("from the side; dashed: where it should be", 10, 8);
+      // torque bars, with the 20 N m limit
+      var bx = lw + 20, bw = 120;
+      ["shoulder", "elbow", "wrist"].forEach(function (nm, i) {
+        var y = 20 + i * 34, v = r.tau[i], c = bx + bw / 2;
+        ctx.strokeStyle = th.line; ctx.strokeRect(bx, y, bw, 14); ctx.fillStyle = Math.abs(v) >= 20 ? red : th.accent;
+        ctx.fillRect(Math.min(c, c + v / 20 * bw / 2), y + 1, Math.abs(v) / 20 * bw / 2, 12);
+        ctx.fillStyle = th.ink; ctx.fillText(nm + " " + v.toFixed(1) + " N m", bx, y + 16);
+      });
+      // the tool's error against time
+      var gx = lw + 170, gw = w - gx - 14, gy = 14, gh = h - 46, top = 30;
+      function GX(t) { return gx + t / 6 * gw; } function GY(v) { return gy + gh - Math.min(v, top) / top * gh; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx, gy, gw, gh);
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      for (var m = 0; m <= top; m += 10) { ctx.beginPath(); ctx.moveTo(gx, GY(m)); ctx.lineTo(gx + gw, GY(m)); ctx.stroke(); ctx.fillText(m + " mm", gx - 4, GY(m)); }
+      [[1, "move"], [2.5, ""], [4, "load"]].forEach(function (mk) { ctx.strokeStyle = th.dim; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(GX(mk[0]), gy); ctx.lineTo(GX(mk[0]), gy + gh); ctx.stroke(); ctx.setLineDash([]); ctx.textAlign = "left"; ctx.fillText(mk[1], GX(mk[0]) + 3, gy + 8); });
+      ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+      for (var k = 0; k <= A.k; k++) { var q = A.R[k]; if (k) ctx.lineTo(GX(q.t), GY(q.err)); else ctx.moveTo(GX(q.t), GY(q.err)); }
+      ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.textAlign = "center"; ctx.fillText("the tool's error, 0 to 6 s (above 30 mm drawn at the top)", gx + gw / 2, gy + gh + 16);
+    },
+    setup3d: function (T, scene, th) {
+      scene.add(makeTable(T, th));
+      var arm = makeArm6(T, th); scene.add(arm.group); arm.grip(0.06);
+      var ghost = makeArm6(T, th); ghost.group.traverse(function (o) { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.18; o.material.depthWrite = false; o.castShadow = false; } }); scene.add(ghost.group); ghost.grip(0.06);
+      var box = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xc9a273, roughness: 0.8 })); box.castShadow = true; arm.tool.add(box);
+      return { arm: arm, ghost: ghost, box: box };
+    },
+    update3d: function (h, s) {
+      var r = jcState(s).r, bs = 0.05 + 0.02 * s.load;
+      h.arm.set(r.q); h.ghost.set(r.want);
+      h.box.visible = r.payload > 0; h.box.scale.set(bs, bs, bs); h.box.position.z = bs / 2 - 0.01;
+    }
+  };
+
   if (window.CFR_mountScenes) window.CFR_mountScenes();
 })();
