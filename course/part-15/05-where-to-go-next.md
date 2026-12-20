@@ -1,4 +1,3 @@
----
 title: Where to go next
 minutes: 60
 robot: Fifteen parts ago, a robot was something that did what it was told, in order. Since then you have written the code that counts its wheel turns, filters its sensors, knows where it is, plans where to go, holds an arm against gravity, keeps a body upright and learns from a person and from trial. This last lesson puts those pieces together as the layers of one robot's software, says plainly what the course simplified and why, and maps the paths that lead on from here: the books, the software and the projects that turn what you can now do into what robotics engineers do every day.
@@ -78,7 +77,7 @@ No one learns all of robotics. Most engineers go deep in one or two of the direc
 
 **Embedded and real-time C++.** Part 4 and lessons 5.5 and 6.4 to 6.6 were the entry. Much of a robot runs on microcontrollers: motor drivers, IMUs, battery monitors. There, memory is measured in kilobytes, the heap is often banned, and a missed deadline is a fault. Read *Making Embedded Systems* by Elecia White (O'Reilly, second edition 2024). Learn a microcontroller board's tools, **micro-ROS** to connect it to ROS 2, and Linux with real-time scheduling for the main computer. First step: move 6.6's serial protocol onto a microcontroller that reads a real encoder, and measure how steady its loop's timing is.
 
-**Vision.** The course used lidar almost everywhere, but most robots also see with cameras. Read *Computer Vision: Algorithms and Applications* by Richard Szeliski (Springer, second edition 2022; free online), and use **OpenCV**. Camera calibration, the camera model of 7.4 with real lenses, is the first skill. First step: calibrate a webcam and measure the distance to a printed marker of known size.
+**Vision.** The course used lidar almost everywhere, but most robots also see with cameras. Read *Computer Vision: Algorithms and Applications* by Richard Szeliski (Springer, second edition 2022; free online), and use **OpenCV**. Camera calibration, measuring a real lens's focal length and distortion so that 14.6's pinhole model fits it, is the first skill. First step: calibrate a webcam and measure the distance to a printed marker of known size.
 
 **Better C++.** This course taught the C++ a robot needs; there is more. Read *A Tour of C++* by Bjarne Stroustrup (third edition 2022) for the language as its designer sees it, *Effective Modern C++* by Scott Meyers (2014) for the reasons behind its rules, and *C++ Concurrency in Action* by Anthony Williams (second edition 2019) before writing more threads than 6.4's. Keep the **C++ Core Guidelines** (free online) to hand, and compile with warnings and the sanitizers on, as 6.1 and 6.4 did, always.
 

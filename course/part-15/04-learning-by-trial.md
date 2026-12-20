@@ -1,4 +1,3 @@
----
 title: Learning by trial
 minutes: 85
 robot: In lesson 15.1 the balancer's gains came from a model: its equations, linearised, fed to LQR. Lesson 15.3 learned a driver from a person's examples. This lesson has neither. It gives a search only one thing: a way to try a set of gains on the robot and get back a score. It finds gains as good as LQR's, to within one percent, after sixteen thousand tries. Then it shows the two ways that learning by trial most often goes wrong on a real robot. A reward that leaves something out is obeyed to the letter. And gains that work in the simulation they were found in can fail on the robot, unless the search was made to expect the difference.
@@ -546,7 +545,7 @@ LQR and the search without delay behave alike, as their gains are alike. Up to 1
 
 The gains searched over delays survive 30 ms from every start, rocking by about 2.4°, and fall from only one start of four at 40 ms, a delay they never saw. They paid for it: with no delay they score −0.812, 47% worse than LQR. Their gains, (−39.79, −66.71, −128.24, −29.94), are recognisably different: a smaller gain on the tilt and larger ones on the speeds. They react less sharply to what the tilt is now and more to how fast things are changing, which is what a controller that sees the world late has to do. Nobody told the search this. It found it because the robots it was scored on were late.
 
-Scoring a policy across many versions of the simulation, each with some property changed, is **domain randomisation** (Tobin and others, 2017). The idea is that if the policy has to work on all of them, the real robot looks like just one more. The properties to vary are the ones you are not sure of: delay, masses, friction, motor strength, sensor noise, the terrain. It costs performance on the nominal robot, and it only covers what was varied (task 4 varies the body instead). It does not extend to differences nobody thought of.
+Scoring a policy across many versions of the simulation, each with some property changed, is **domain randomisation** (Tobin and others, 2017). The idea is that if the policy has to work on all of them, the real robot looks like just one more. The properties to vary are the ones you are not sure of: delay, masses, friction, motor strength, sensor noise, the terrain. It costs performance on the nominal robot, and it only covers what was varied (task 5 varies the body instead). It does not extend to differences nobody thought of.
 
 ## The methods with names
 
