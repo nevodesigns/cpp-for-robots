@@ -52,7 +52,7 @@
   }
 
   // A floor that catches shadows, and a straight track with a mark every metre, painted as a texture.
-  function makeTrack(T, th, metres, stripOnly) {   // stripOnly: a second track beside another, sharing its floor
+  function makeTrack(T, th, metres, stripOnly, from) {   // stripOnly: a second track beside another, sharing its floor; from: the first mark's label (placed 'from' metres back by the caller)
     var root = new T.Group();
     if (!stripOnly) {
       var floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
@@ -66,8 +66,9 @@
     x.fillStyle = th.dark ? "#aeb4bc" : "#5f5b53"; x.font = "600 44px system-ui, sans-serif"; x.textAlign = "center";
     for (var i = 0; i <= metres; i++) {
       var cx = (i + 0.5) * px;
-      x.fillRect(cx - 3, 0, 6, i % 5 === 0 ? c.height * 0.42 : c.height * 0.25);
-      x.fillText(i + " m", cx, c.height * 0.9);
+      var lab = i + (from || 0);
+      x.fillRect(cx - 3, 0, 6, lab % 5 === 0 ? c.height * 0.42 : c.height * 0.25);
+      x.fillText(lab + " m", cx, c.height * 0.9);
     }
     // copy onto a canvas whose sides are powers of two: some graphics drivers sample the mipmaps
     // of other sizes wrongly at a low viewing angle, and the whole track vanishes
@@ -7123,6 +7124,368 @@
         h.cloud.geometry.dispose(); h.cloud.geometry = g;
       }
       h.cloud.visible = A.see && A.t < 0.5;   // the cloud while looking; the real things after
+    }
+  };
+
+
+  // ---- 15.1: balance, the inverted pendulum ----
+  // balancer.hpp and balance.cpp ported: the full equations stepped every 1 ms, the controller
+  // every 10 ms, LQR designed on the page by the same series and Riccati iteration.
+  var BL = { base: 0.5, body: 1.0, l: 0.20, I: 1.0 * 0.4 * 0.4 / 12, roll: 0.1, most: 10, g: 9.81 };
+  var BL_STRAY = [0.05, 0.2, 1, 5], BL_NAMES = ["no control", "PD on the tilt", "LQR"], BL_D = Math.PI / 180;
+  function blStep(s, F, push, dt) {
+    var m = BL.body, l = BL.l, c = Math.cos(s.tilt), sn = Math.sin(s.tilt);
+    var a = BL.base + m, b = m * l * c, d = BL.I + m * l * l, det = a * d - b * b;
+    var r0 = F + push - BL.roll * s.speed + m * l * sn * s.rate * s.rate, r1 = m * BL.g * l * sn + push * l * c;
+    var acc = (d * r0 - b * r1) / det, ang = (a * r1 - b * r0) / det;
+    var speed = s.speed + acc * dt, rate = s.rate + ang * dt;
+    return { x: s.x + speed * dt, speed: speed, tilt: s.tilt + rate * dt, rate: rate };
+  }
+  function blMul(A, B) { var n = A.length, m = B[0].length, k = B.length, C = []; for (var i = 0; i < n; i++) { C.push([]); for (var j = 0; j < m; j++) { var s = 0; for (var q = 0; q < k; q++) s += A[i][q] * B[q][j]; C[i].push(s); } } return C; }
+  function blT(A) { return A[0].map(function (_, j) { return A.map(function (r) { return r[j]; }); }); }
+  function blAdd(A, B, f) { return A.map(function (r, i) { return r.map(function (x, j) { return x + (f === undefined ? 1 : f) * B[i][j]; }); }); }
+  function blEye() { return [0, 1, 2, 3].map(function (i) { return [0, 1, 2, 3].map(function (j) { return i === j ? 1 : 0; }); }); }
+  // The gains for a given "how far it may stray", as lqr() in balancer.hpp.
+  function blGains(stray) {
+    if (!blGains.c) blGains.c = {}; if (blGains.c[stray]) return blGains.c[stray];
+    var m = BL.body, l = BL.l, a = BL.base + m, b = m * l, d = BL.I + m * l * l, det = a * d - b * b;
+    var Mi = [[d / det, -b / det], [-b / det, a / det]];
+    var A = [[0, 1, 0, 0], [0, -Mi[0][0] * BL.roll, Mi[0][1] * m * BL.g * l, 0], [0, 0, 0, 1], [0, -Mi[1][0] * BL.roll, Mi[1][1] * m * BL.g * l, 0]];
+    var B = [[0], [Mi[0][0]], [0], [Mi[1][0]]], dt = 0.01;
+    var term = blEye(), S = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], Ad = blEye();
+    for (var k = 0; k < 20; k++) {
+      S = blAdd(S, term, dt / (k + 1));
+      term = blMul(term, A).map(function (r) { return r.map(function (x) { return x * dt / (k + 1); }); });
+      Ad = blAdd(Ad, term);
+    }
+    var Bd = blMul(S, B), Q = [[1 / (stray * stray), 0, 0, 0], [0, 0, 0, 0], [0, 0, 1 / 0.0025, 0], [0, 0, 0, 0]], R = 0.01, P = Q;
+    function gain(P) { var PB = blMul(P, Bd), s = R + blMul(blT(Bd), PB)[0][0]; return blMul(blT(PB), Ad)[0].map(function (x) { return x / s; }); }
+    for (var n = 1; n <= 100000; n++) {   // the symmetric form, as in balancer.hpp
+      var K = gain(P), C = blAdd(Ad, blMul(Bd, [K]), -1);
+      var next = blAdd(blAdd(Q, blMul(blT([K]), [K]), R), blMul(blMul(blT(C), P), C));
+      var change = 0, big = 0;
+      for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) { change = Math.max(change, Math.abs(next[i][j] - P[i][j])); big = Math.max(big, Math.abs(next[i][j])); }
+      P = next; if (change < 1e-9 * big) break;
+    }
+    return (blGains.c[stray] = K);
+  }
+  // Ten seconds of the balancer, as simulate() in balance.cpp, a sample every 10 ms.
+  function blRun(mode, tilt0, shove, stray) {
+    var key = [mode, tilt0, shove, stray].join("|"); if (!blRun.c) blRun.c = {}; if (blRun.c[key]) return blRun.c[key];
+    var K = blGains(stray), s = { x: 0, speed: 0, tilt: tilt0 * BL_D, rate: 0 }, F = 0, out = [], fell = -1;
+    var worst = 0, most = 0, far = 0;
+    for (var k = 0; k < 10000; k++) {
+      var t = k * 0.001;
+      if (k % 10 === 0) {
+        F = mode === 1 ? 40 * s.tilt + 4 * s.rate : mode === 2 ? -(K[0] * s.x + K[1] * s.speed + K[2] * s.tilt + K[3] * s.rate) : 0;
+        F = Math.min(BL.most, Math.max(-BL.most, F));
+      }
+      var push = t >= 0.5 && t < 0.6 ? shove : 0;
+      if (k % 10 === 0) out.push({ t: t, x: s.x, speed: s.speed, tilt: s.tilt, F: F, push: push });
+      s = blStep(s, F, push, 0.001);
+      worst = Math.max(worst, Math.abs(s.tilt)); most = Math.max(most, Math.abs(F)); far = Math.max(far, Math.abs(s.x));
+      if (Math.abs(s.tilt) > Math.PI / 2) { fell = t + 0.001; break; }
+    }
+    var last = out[out.length - 1];
+    while (out.length < 1001) out.push({ t: out.length * 0.01, x: last.x, speed: 0, tilt: last.tilt > 0 ? Math.PI / 2 : -Math.PI / 2, F: 0, push: 0, down: true });
+    if (fell < 0) out[1000] = { t: 10, x: s.x, speed: s.speed, tilt: s.tilt, F: F, push: 0 };
+    return (blRun.c[key] = { R: out, fell: fell, worst: worst, most: most, far: far, end: s, K: K });
+  }
+  function blFix(v, d) { var t = v.toFixed(d); return /^-0\.0*$/.test(t) ? t.slice(1) : t; }   // no "-0.000"
+  function blState(s) { var run = blRun(s.mode, s.tilt0, s.shove, BL_STRAY[s.stray]), k = Math.min(1000, Math.round(s.t * 1000)); return { run: run, k: k, r: run.R[k] }; }
+
+  // A two-wheeled balancing robot: wheels 0.10 m across on an axle, a 0.40 m body standing on it.
+  function makeBalancer(T, th) {
+    var shell = new T.MeshStandardMaterial({ color: 0xe4e7eb, metalness: 0.15, roughness: 0.42 });
+    var dark = new T.MeshStandardMaterial({ color: 0x2b3037, metalness: 0.35, roughness: 0.45 });
+    var paint = new T.MeshStandardMaterial({ color: new T.Color(th.accent), metalness: 0.1, roughness: 0.5 });
+    var rubber = new T.MeshStandardMaterial({ color: 0x141518, metalness: 0.0, roughness: 0.92 });
+    var metal = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.85, roughness: 0.3 });
+    var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+    function put(parent, mesh, x, y, z) { mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; }
+    var root = new T.Group(), axle = new T.Group(); axle.position.z = 0.05; root.add(axle);
+    var body = new T.Group(); axle.add(body);   // turns about the axle by the tilt
+    put(body, new T.Mesh(new Rounded(0.07, 0.15, 0.1, 3, 0.012), dark), 0, 0, 0.02);                // motors and gearboxes
+    put(body, new T.Mesh(new Rounded(0.06, 0.13, 0.33, 4, 0.016), shell), 0, 0, 0.215);              // the body
+    put(body, new T.Mesh(new Rounded(0.062, 0.132, 0.02, 3, 0.006), paint), 0, 0, 0.33);           // a band of colour
+    put(body, new T.Mesh(new Rounded(0.035, 0.1, 0.12, 3, 0.01), dark), -0.035, 0, 0.17);          // battery on the back
+    put(body, new T.Mesh(new Rounded(0.07, 0.14, 0.03, 3, 0.012), dark), 0, 0, 0.395);            // the top
+    var imu = put(body, new T.Mesh(new T.BoxGeometry(0.012, 0.03, 0.03), paint), 0.034, 0, 0.0);   // the IMU, at the axle
+    imu.castShadow = false;
+    var wheels = [-1, 1].map(function (side) {
+      var w = new T.Group(); w.position.y = side * 0.1; axle.add(w);
+      var tyre = put(w, new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.028, 40), rubber), 0, 0, 0);
+      put(w, new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.03, 6), metal), 0, 0, 0);   // six-sided, so the turning shows
+      return w;
+    });
+    var arrow = new T.Group(); body.add(arrow); arrow.position.z = BL.l;
+    var shaft = put(arrow, new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.12, 16), paint), -0.12, 0, 0); shaft.rotation.z = Math.PI / 2;
+    var head = put(arrow, new T.Mesh(new T.ConeGeometry(0.022, 0.05, 20), paint), -0.04, 0, 0); head.rotation.z = -Math.PI / 2;
+    return {
+      group: root, arrow: arrow,
+      set: function (x, tilt) { root.position.x = x; body.rotation.y = tilt; wheels.forEach(function (w) { w.rotation.y = x / 0.05; }); }
+    };
+  }
+
+  S.balance = {
+    title: "Balancing on two wheels",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 10000; },
+    camera3d: { position: [0.3, -1.6, 0.75], target: [0, 0, 0.2] },
+    zoom: [0.5, 6],
+    controls: [
+      { key: "mode", label: "controller (0 none, 1 PD on the tilt, 2 LQR)", min: 0, max: 2, step: 1, value: 2 },
+      { key: "tilt0", label: "starting tilt", min: 0, max: 30, step: 1, value: 5, unit: "°" },
+      { key: "shove", label: "shove at 0.5 s, for 0.1 s", min: 0, max: 30, step: 1, value: 0, unit: "N" },
+      { key: "stray", label: "LQR: how far it may stray (0 0.05 m, 1 0.2 m, 2 1 m, 3 5 m)", min: 0, max: 3, step: 1, value: 1 }
+    ],
+    readout: function (s) {
+      var A = blState(s), r = A.r, run = A.run;
+      var txt = BL_NAMES[s.mode] + ": t = " + r.t.toFixed(2) + " s &nbsp; tilt <b>" + blFix(r.tilt / BL_D, 2) + "°</b> &nbsp; x " + blFix(r.x, 3) + " m &nbsp; force " + blFix(r.F, 2) + " N";
+      if (run.fell >= 0 && r.t >= run.fell) txt += " &nbsp; <span class=\"over\">on the floor after " + run.fell.toFixed(2) + " s</span>";
+      if (s.mode === 2) txt += " &nbsp; K = " + run.K.map(function (k) { return k.toFixed(2); }).join(", ");
+      return txt;
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var A = blState(s), r = A.r, mono = "ui-monospace, Menlo, monospace", lw = w * 0.42, red = "#c2412d";
+      // the robot from the side; the view follows it, with a mark every 0.1 m on the floor
+      var u = Math.min((lw - 20) / 1.1, (h - 40) / 0.62), cx = lw / 2, fy = h - 28;
+      function X(x) { return cx + (x - r.x) * u; }
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, lw, h); ctx.clip();
+      ctx.strokeStyle = th.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(lw, fy); ctx.stroke();
+      ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 1;
+      for (var m = Math.floor((r.x - 1) * 10); m <= Math.ceil((r.x + 1) * 10); m++) {
+        var gx = X(m / 10); ctx.beginPath(); ctx.moveTo(gx, fy); ctx.lineTo(gx, fy + (m % 10 === 0 ? 9 : 4)); ctx.stroke();
+        if (m % 10 === 0) ctx.fillText((m / 10) + " m", gx, fy + 11);
+      }
+      ctx.strokeStyle = th.accent; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(X(0), fy - 0.55 * u); ctx.lineTo(X(0), fy); ctx.stroke(); ctx.setLineDash([]);
+      var ax = X(r.x), ay = fy - 0.05 * u, top = [ax + 0.4 * Math.sin(r.tilt) * u, ay - 0.4 * Math.cos(r.tilt) * u];
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 0.06 * u; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(top[0], top[1]); ctx.stroke(); ctx.lineCap = "butt";
+      ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(ax + 0.2 * Math.sin(r.tilt) * u, ay - 0.2 * Math.cos(r.tilt) * u, 0.018 * u, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = th.dark ? "#4d535c" : "#2b3037"; ctx.beginPath(); ctx.arc(ax, ay, 0.05 * u, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = th.dark ? "#aeb4bc" : "#b9bec5"; ctx.lineWidth = 2; var wa = r.x / 0.05;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(wa) * 0.045 * u, ay + Math.sin(wa) * 0.045 * u); ctx.stroke();
+      function arrow(x0, y0, len, col) {
+        if (Math.abs(len) < 1) return; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + len, y0); ctx.stroke();
+        var d = len > 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(x0 + len + d * 8, y0); ctx.lineTo(x0 + len - d * 2, y0 - 6); ctx.lineTo(x0 + len - d * 2, y0 + 6); ctx.fill();
+      }
+      arrow(ax, ay, r.F * 6, th.accent);
+      if (r.push) arrow(ax + 0.2 * Math.sin(r.tilt) * u - r.push * 4 - 10, ay - 0.2 * Math.cos(r.tilt) * u, r.push * 4, red);
+      ctx.restore();
+      ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("from the side; dashed: where it started", 10, 8);
+      ctx.fillText("green arrow: the motors' force", 10, 22);
+      // tilt and position against time
+      var gx0 = lw + 50, gw = w - gx0 - 14, gh = (h - 64) / 2;
+      [{ y: 12, f: function (q) { return q.tilt / BL_D; }, top: 10, name: "tilt (°), ±10 shown" }, { y: 36 + gh, f: function (q) { return q.x; }, top: 1, name: "x (m), ±1 shown" }].forEach(function (P) {
+        function GX(t) { return gx0 + t / 10 * gw; } function GY(v) { return P.y + gh / 2 - Math.max(-P.top, Math.min(P.top, v)) / P.top * gh / 2; }
+        ctx.strokeStyle = th.line; ctx.lineWidth = 1; ctx.strokeRect(gx0, P.y, gw, gh);
+        ctx.beginPath(); ctx.moveTo(gx0, GY(0)); ctx.lineTo(gx0 + gw, GY(0)); ctx.stroke();
+        ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText("+" + P.top, gx0 - 4, P.y + 4); ctx.fillText("0", gx0 - 4, GY(0)); ctx.fillText("-" + P.top, gx0 - 4, P.y + gh - 4);
+        ctx.strokeStyle = th.accent; ctx.lineWidth = 2; ctx.beginPath();
+        for (var k = 0; k <= A.k; k += 2) { var q = A.run.R[k]; if (k) ctx.lineTo(GX(q.t), GY(P.f(q))); else ctx.moveTo(GX(q.t), GY(P.f(q))); }
+        ctx.stroke();
+        ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(P.name + ", 0 to 10 s", gx0 + 4, P.y + 3);
+      });
+    },
+    setup3d: function (T, scene, th) {
+      // a plain floor that stays under the robot, and seven labelled 9 m strips, -3 to 60 m,
+      // that slide under it as it drives
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.006; scene.add(floor);
+      var track = new T.Group(); scene.add(track);
+      for (var k = 0; k < 7; k++) { var strip = makeTrack(T, th, 8, true, -3 + 9 * k); strip.position.x = -3 + 9 * k; track.add(strip); }
+      var bot = makeBalancer(T, th); scene.add(bot.group);
+      return { bot: bot, track: track };
+    },
+    update3d: function (h, s) {   // the view follows the robot: the track moves under it, as in 2D
+      var r = blState(s).r;
+      h.bot.set(r.x, r.tilt); h.bot.group.position.x = 0;
+      h.track.position.x = -r.x;
+      h.bot.arrow.visible = r.push > 0;
+    }
+  };
+
+
+  // ---- 15.2: gaits ----
+  // quadruped.hpp ported: feet, support polygon, margin and leg IK, for the five rows of gait.cpp.
+  var QD = { hl: 0.25, hw: 0.12, h: 0.30, a: 0.20, b: 0.20, lift: 0.06 };
+  var QD_LEGS = ["LF", "RF", "LH", "RH"];
+  var QD_GAITS = [
+    { name: "walk, duty 0.75", period: 1.2, duty: 0.75, phase: [0.25, 0.75, 0, 0.5], speed: 0.2 },
+    { name: "walk, duty 0.85", period: 1.2, duty: 0.85, phase: [0.25, 0.75, 0, 0.5], speed: 0.2 },
+    { name: "trot", period: 0.5, duty: 0.5, phase: [0, 0.5, 0.5, 0], speed: 0.5 },
+    { name: "pace", period: 0.5, duty: 0.5, phase: [0, 0.5, 0, 0.5], speed: 0.5 },
+    { name: "bound", period: 0.4, duty: 0.5, phase: [0, 0, 0.5, 0.5], speed: 0.8 }];
+  function qdHip(leg) { return [leg < 2 ? QD.hl : -QD.hl, leg % 2 === 0 ? QD.hw : -QD.hw]; }
+  function qdFoot(G, u) {
+    var stride = G.speed * G.duty * G.period;
+    if (u < G.duty) return { x: stride / 2 - stride * u / G.duty, z: 0, down: true };
+    var s = (u - G.duty) / (1 - G.duty), along = (1 - Math.cos(Math.PI * s)) / 2;
+    return { x: -stride / 2 + stride * along, z: QD.lift * Math.sin(Math.PI * s), down: false };
+  }
+  function qdPhase(G, leg, t) { var u = t / G.period - G.phase[leg]; return u - Math.floor(u); }
+  function qdHull(p) {
+    p = p.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    var h = [];
+    for (var pass = 0; pass < 2; pass++) {
+      var start = h.length;
+      p.forEach(function (pt) { while (h.length >= start + 2 && cross(h[h.length - 2], h[h.length - 1], pt) <= 0) h.pop(); h.push(pt); });
+      h.pop(); p.reverse();
+    }
+    return h;
+  }
+  function qdSeg(a, b, p) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    var t = L2 > 0 ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  }
+  function qdMargin(feet, c) {
+    var h = feet.length >= 3 ? qdHull(feet) : feet;
+    if (h.length < 3) return h.length === 1 ? -Math.hypot(c[0] - h[0][0], c[1] - h[0][1]) : -qdSeg(h[0], h[1], c);
+    var best = 1e9, inside = true;
+    for (var i = 0; i < h.length; i++) {
+      var a = h[i], b = h[(i + 1) % h.length];
+      if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) inside = false;
+      best = Math.min(best, qdSeg(a, b, c));
+    }
+    return inside ? best : -best;
+  }
+  function qdIK(x, z) {
+    var d = Math.hypot(x, z), c = (d * d - QD.a * QD.a - QD.b * QD.b) / (2 * QD.a * QD.b), knee = Math.acos(Math.max(-1, Math.min(1, c)));
+    return { hip: Math.atan2(x, -z) - Math.atan2(QD.b * Math.sin(knee), QD.a + QD.b * Math.cos(knee)), knee: knee };
+  }
+  // Everything at time t: each foot, the feet down, their hull and the margin, the body's x.
+  function qdAt(G, t) {
+    var legs = [], down = [];
+    for (var leg = 0; leg < 4; leg++) {
+      var f = qdFoot(G, qdPhase(G, leg, t)), hp = qdHip(leg);
+      f.p = [hp[0] + f.x, hp[1]]; f.ik = qdIK(f.x, f.z - QD.h); legs.push(f);
+      if (f.down) down.push(f.p);
+    }
+    var m = qdMargin(down, [0, 0]); if (Math.abs(m) < 1e-9) m = 0;   // on the edge, to rounding
+    return { t: t, legs: legs, down: down, hull: down.length >= 3 ? qdHull(down) : down, margin: m, x: G.speed * t };
+  }
+  function qdState(s) { var G = QD_GAITS[s.gait]; return { G: G, A: qdAt(G, s.t * 2 * G.period) }; }   // two cycles
+
+  // A dog-sized four-legged robot: hips 0.50 m apart along the body, 0.24 m across, two 0.20 m links per leg.
+  function makeQuadruped(T, th) {
+    var shell = new T.MeshStandardMaterial({ color: 0xe4e7eb, metalness: 0.15, roughness: 0.42 });
+    var dark = new T.MeshStandardMaterial({ color: 0x2b3037, metalness: 0.35, roughness: 0.45 });
+    var paint = new T.MeshStandardMaterial({ color: new T.Color(th.accent), metalness: 0.1, roughness: 0.5 });
+    var rubber = new T.MeshStandardMaterial({ color: 0x141518, metalness: 0.0, roughness: 0.92 });
+    var metal = new T.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.85, roughness: 0.3 });
+    var Rounded = T.RoundedBoxGeometry || T.BoxGeometry;
+    function put(parent, mesh, x, y, z) { mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; }
+    var root = new T.Group();
+    put(root, new T.Mesh(new Rounded(0.62, 0.2, 0.11, 4, 0.03), shell), 0, 0, QD.h + 0.035);
+    put(root, new T.Mesh(new Rounded(0.4, 0.16, 0.02, 3, 0.008), dark), -0.02, 0, QD.h + 0.095);
+    put(root, new T.Mesh(new Rounded(0.05, 0.18, 0.07, 3, 0.02), dark), 0.315, 0, QD.h + 0.04);      // the head: a camera
+    [-1, 1].forEach(function (side) { var lens = put(root, new T.Mesh(new T.CylinderGeometry(0.014, 0.014, 0.01, 24), paint), 0.342, side * 0.045, QD.h + 0.045); lens.rotation.z = Math.PI / 2; });
+    var legs = [0, 1, 2, 3].map(function (leg) {
+      var hp = qdHip(leg), side = leg % 2 === 0 ? 1 : -1;
+      var hip = new T.Group(); hip.position.set(hp[0], hp[1] + side * 0.035, QD.h); root.add(hip);
+      put(hip, new T.Mesh(new T.CylinderGeometry(0.038, 0.038, 0.05, 32), dark), 0, 0, 0);          // the hip's motor
+      var cap = put(hip, new T.Mesh(new T.CylinderGeometry(0.028, 0.028, 0.006, 32), paint), 0, side * 0.027, 0);
+      put(hip, new T.Mesh(new Rounded(0.045, 0.035, QD.a, 3, 0.012), shell), 0, side * 0.005, -QD.a / 2);   // thigh
+      var knee = new T.Group(); knee.position.set(0, side * 0.005, -QD.a); hip.add(knee);
+      put(knee, new T.Mesh(new T.CylinderGeometry(0.026, 0.026, 0.045, 24), dark), 0, 0, 0);
+      var shin = put(knee, new T.Mesh(new T.CylinderGeometry(0.012, 0.016, QD.b, 16), metal), 0, 0, -QD.b / 2); shin.rotation.x = Math.PI / 2;
+      put(knee, new T.Mesh(new T.SphereGeometry(0.022, 24, 16), rubber), 0, 0, -QD.b);           // the foot
+      return { hip: hip, knee: knee };
+    });
+    return {
+      group: root,
+      set: function (A) { A.legs.forEach(function (f, i) { legs[i].hip.rotation.y = -f.ik.hip; legs[i].knee.rotation.y = -f.ik.knee; }); }
+    };
+  }
+
+  S.gait = {
+    title: "How four legs take turns",
+    animate: true,
+    aspect: 0.5,
+    duration: function () { return 6000; },
+    camera3d: { position: [0.9, -1.5, 0.9], target: [0, 0, 0.2] },
+    zoom: [0.6, 6],
+    controls: [
+      { key: "gait", label: "gait (0 walk 0.75, 1 walk 0.85, 2 trot, 3 pace, 4 bound)", min: 0, max: 4, step: 1, value: 0 }
+    ],
+    readout: function (s) {
+      var Q = qdState(s), G = Q.G, A = Q.A, m = A.margin;
+      return G.name + ", " + G.speed + " m/s: t = " + A.t.toFixed(2) + " s &nbsp; feet down: " + A.down.length +
+        " &nbsp; margin <b" + (m <= 0 ? " class=\"over\"" : "") + ">" + (m * 100).toFixed(1) + " cm</b>" + (m <= 0 ? " (could not stand still)" : "");
+    },
+    draw2d: function (ctx, w, h, s, th) {
+      var Q = qdState(s), G = Q.G, A = Q.A, mono = "ui-monospace, Menlo, monospace", lw = w * 0.45, red = "#c2412d";
+      // from above, following the body: feet, support polygon, centre of mass
+      var u = Math.min((lw - 20) / 0.8, (h - 40) / 0.5), cx = lw / 2, cy = h / 2 + 6;
+      function X(p) { return cx + p[0] * u; } function Y(p) { return cy - p[1] * u; }
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1;
+      for (var m = Math.floor((A.x - 0.4) * 10); m <= Math.ceil((A.x + 0.4) * 10); m++) { var gx = X([m / 10 - A.x, 0]); ctx.beginPath(); ctx.moveTo(gx, cy - 0.25 * u); ctx.lineTo(gx, cy + 0.25 * u); ctx.stroke(); }
+      ctx.strokeStyle = th.dim; ctx.strokeRect(X([-0.31, 0]), Y([0, 0.1]), 0.62 * u, 0.2 * u);
+      if (A.hull.length >= 3) {
+        ctx.fillStyle = A.margin > 0 ? "rgba(11,122,92,0.18)" : "rgba(194,65,45,0.18)"; ctx.beginPath();
+        A.hull.forEach(function (p, i) { if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }); ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = A.margin > 0 ? th.accent : red; ctx.lineWidth = 2; ctx.beginPath();
+      A.hull.forEach(function (p, i) { if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }); if (A.hull.length >= 3) ctx.closePath(); ctx.stroke();
+      A.legs.forEach(function (f, i) {
+        var hp = qdHip(i); ctx.strokeStyle = th.dim; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(hp), Y(hp)); ctx.lineTo(X(f.p), Y(f.p)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(X(f.p), Y(f.p), 7, 0, 2 * Math.PI);
+        if (f.down) { ctx.fillStyle = th.ink; ctx.fill(); } else { ctx.strokeStyle = th.ink; ctx.lineWidth = 2; ctx.stroke(); }
+        ctx.fillStyle = th.dim; ctx.font = "11px " + mono; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(QD_LEGS[i], X(f.p), Y(f.p) + (i % 2 === 0 ? -16 : 16));
+      });
+      ctx.fillStyle = A.margin > 0 ? th.accent : red; ctx.beginPath(); ctx.arc(X([0, 0]), Y([0, 0]), 5, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = th.dim; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("from above; filled: on the ground; dot: centre of mass", 10, 8);
+      // the footfall diagram: when each foot is on the ground, over two cycles
+      var gx0 = lw + 40, gw = w - gx0 - 14, rh = Math.max(20, (h - 84) / 6.4), top = 30;
+      ctx.fillText("on the ground, two cycles", gx0, 8);
+      for (var leg = 0; leg < 4; leg++) {
+        var y = top + leg * (rh + 10);
+        ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(QD_LEGS[leg], gx0 - 6, y + rh / 2);
+        ctx.strokeStyle = th.line; ctx.strokeRect(gx0, y, gw, rh);
+        ctx.fillStyle = th.accent;
+        for (var k = 0; k < 400; k++) { var t = (k + 0.5) / 400 * 2 * G.period; if (qdFoot(G, qdPhase(G, leg, t)).down) ctx.fillRect(gx0 + k / 400 * gw, y + 3, gw / 400 + 0.5, rh - 6); }
+      }
+      var yb = top + 4 * (rh + 10);
+      ctx.strokeStyle = th.line; ctx.strokeRect(gx0, yb, gw, rh * 1.6);
+      ctx.fillStyle = th.dim; ctx.textAlign = "right"; ctx.fillText("margin", gx0 - 6, yb + rh * 0.8);
+      var mm = 0.04, mid = yb + rh * 0.8; ctx.beginPath(); ctx.moveTo(gx0, mid); ctx.lineTo(gx0 + gw, mid); ctx.stroke();
+      ctx.strokeStyle = th.ink; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (var j = 0; j <= 400; j++) { var mv = qdAt(G, j / 400 * 2 * G.period).margin, yy = mid - Math.max(-mm, Math.min(mm, mv)) / mm * rh * 0.8; if (j) ctx.lineTo(gx0 + j / 400 * gw, yy); else ctx.moveTo(gx0 + j / 400 * gw, yy); }
+      ctx.stroke();
+      ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText("±4 cm shown", gx0 + 4, yb + rh * 1.6 + 4);
+      var cxl = gx0 + s.t * gw; ctx.strokeStyle = red; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cxl, top - 4); ctx.lineTo(cxl, yb + rh * 1.6); ctx.stroke();
+    },
+    setup3d: function (T, scene, th) {
+      var floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: th.dark ? 0x23272c : 0xe6e3dc, roughness: 1 }));
+      floor.receiveShadow = true; floor.position.z = -0.006; scene.add(floor);
+      var track = new T.Group(); scene.add(track);
+      for (var k = 0; k < 2; k++) { var strip = makeTrack(T, th, 8, true, -3 + 9 * k); strip.position.x = -3 + 9 * k; track.add(strip); }
+      var dog = makeQuadruped(T, th); scene.add(dog.group);
+      var poly = new T.Mesh(new T.BufferGeometry(), decal(new T.MeshBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.35, side: T.DoubleSide, depthWrite: false }), 2));
+      poly.position.z = 0.003; scene.add(poly);
+      var com = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.004, 24), decal(new T.MeshBasicMaterial({ color: new T.Color(th.accent) }), 2));
+      com.rotation.x = Math.PI / 2; com.position.z = 0.004; scene.add(com);
+      var drop = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, QD.h, 8), new T.MeshBasicMaterial({ color: new T.Color(th.accent), transparent: true, opacity: 0.6 }));
+      drop.rotation.x = Math.PI / 2; drop.position.z = QD.h / 2; scene.add(drop);
+      return { dog: dog, track: track, poly: poly, com: com, drop: drop, T: T, accent: new T.Color(th.accent).getHex() };
+    },
+    update3d: function (h, s) {   // the view follows the body: the track moves under it
+      var A = qdState(s).A, T = h.T, red = 0xc2412d;
+      h.dog.set(A); h.track.position.x = -A.x;
+      var pts = A.hull, pos = [];
+      if (pts.length >= 3) for (var i = 1; i + 1 < pts.length; i++) pos.push(pts[0][0], pts[0][1], 0, pts[i][0], pts[i][1], 0, pts[i + 1][0], pts[i + 1][1], 0);
+      else if (pts.length === 2) { var dx = pts[1][0] - pts[0][0], dy = pts[1][1] - pts[0][1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * 0.008, ny = dx / L * 0.008;
+        pos.push(pts[0][0] + nx, pts[0][1] + ny, 0, pts[1][0] + nx, pts[1][1] + ny, 0, pts[1][0] - nx, pts[1][1] - ny, 0, pts[0][0] + nx, pts[0][1] + ny, 0, pts[1][0] - nx, pts[1][1] - ny, 0, pts[0][0] - nx, pts[0][1] - ny, 0); }
+      h.poly.geometry.dispose(); var geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); h.poly.geometry = geo;
+      var col = A.margin > 0 ? h.accent : red;   // red when it could not stand still
+      [h.poly, h.com, h.drop].forEach(function (m) { m.material.color.setHex(col); });
     }
   };
 
