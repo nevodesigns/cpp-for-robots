@@ -346,7 +346,7 @@ Q: Why does a diagonal step on the grid cost √2 times a straight one?
 * It really is that much further, from the centre of one cell to the centre of the diagonal one
 - To make the search slower
 - Because diagonals are less safe
-Why: With equal costs, a search would treat a zigzag as as short as a straight line.
+Why: With equal costs, a search would treat a zigzag as short as a straight line.
 
 Q: When is a diagonal step not allowed?
 * When either of the two cells beside it is occupied, since it would cut that corner

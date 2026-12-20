@@ -114,6 +114,11 @@ The header is read once and thrown away, then the loop reads the four rows of da
 
 `rows.back()` is the last element of a vector. Each line is split by reading from an `std::istringstream` (lesson 2.2) up to each comma, and each piece is turned into a number with `std::stod`. A bad line would throw (lesson 5.4); a careful reader catches that and reports the line number, as lesson 5.4's task did for a settings file.
 
+The demo is a longer log of the same kind: lesson 1.9's route, a row every 0.5 s, with the heading as a fourth column. Move through the rows and the robot is put back where each row says it was, which is all a replay is.
+
+::: scene replay
+:::
+
 ## Your types, written with <<
 
 Lesson 3.3's `operator<<` takes any `std::ostream&`. `std::ofstream` *is an* `std::ostream`, so an `operator<<` written for the screen works for files without a single change. Here is lesson 4.3's `LogSession`, now a real log file, writing poses with `<<`:
