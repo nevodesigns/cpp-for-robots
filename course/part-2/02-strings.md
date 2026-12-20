@@ -207,14 +207,14 @@ int main() {
         if (command.empty()) {
             continue;                     // a blank line: nothing to do
         } else if (command == "MOVE") {
-            double metres;
+            double metres = 0.0;
             if (in >> metres) {
                 std::cout << "Moving " << metres << " m\n";
             } else {
                 std::cout << "MOVE needs a distance\n";
             }
         } else if (command == "TURN") {
-            double degrees;
+            double degrees = 0.0;
             if (in >> degrees) {
                 std::cout << "Turning " << degrees << " degrees\n";
             } else {
@@ -286,7 +286,7 @@ Read the robot's name as a whole line, then its battery voltage. Build one strin
 
 int main() {
     std::string name;
-    double volts;
+    double volts = 0.0;
     std::getline(std::cin, name);
     std::cin >> volts;
     std::ostringstream out;
@@ -322,7 +322,7 @@ Add `SPEED v` to the interpreter. It accepts a speed from 0 to 1 m/s and prints 
 ::: solution
 ```cpp
 } else if (command == "SPEED") {
-    double v;
+    double v = 0.0;
     if (in >> v && v >= 0.0 && v <= 1.0) {
         std::cout << "Speed set to " << v << " m/s\n";
     } else {

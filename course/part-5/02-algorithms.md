@@ -86,7 +86,7 @@ double median(std::vector<double> values) {          // a copy, because sorting 
 
 int main() {
     std::deque<double> window;
-    double r;
+    double r = 0.0;
     while (std::cin >> r) {
         window.push_back(r);
         if (window.size() > 5) {

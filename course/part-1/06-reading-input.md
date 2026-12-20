@@ -27,7 +27,7 @@ Why: `std::cout` is the output to the screen. This lesson meets its partner, `st
 #include <iostream>
 
 int main() {
-    double target_m;
+    double target_m = 0.0;
     std::cout << "Distance to drive (m): ";
     std::cin >> target_m;
     std::cout << "Driving " << target_m << " m\n";
@@ -61,7 +61,7 @@ The prompt, `"Distance to drive (m): "`, has no `\n` on purpose: the cursor wait
 #include <iostream>
 
 int main() {
-    double speed_mps, time_s;
+    double speed_mps = 0.0, time_s = 0.0;
     std::cout << "Speed (m/s) and time (s): ";
     std::cin >> speed_mps >> time_s;
     std::cout << "\nThe robot will drive " << speed_mps * time_s << " m\n";
@@ -151,7 +151,7 @@ Here is a bug almost everyone meets. The program asks for a robot's number, then
 #include <string>
 
 int main() {
-    int robot_id;
+    int robot_id = 0;
     std::string robot_name;
     std::cin >> robot_id;
     std::getline(std::cin, robot_name);
@@ -177,7 +177,7 @@ The fix is to skip the leftover spaces and Enters before reading the line. `std:
 #include <string>
 
 int main() {
-    int robot_id;
+    int robot_id = 0;
     std::string robot_name;
     std::cin >> robot_id;
     std::getline(std::cin >> std::ws, robot_name);
@@ -250,7 +250,7 @@ Ask the operator for a speed in m/s and a time in seconds, then print how far th
 #include <iostream>
 
 int main() {
-    double speed_mps, time_s;
+    double speed_mps = 0.0, time_s = 0.0;
     std::cout << "Speed (m/s): ";
     std::cin >> speed_mps;
     std::cout << "Time (s): ";
@@ -272,7 +272,7 @@ Ask for a heading in degrees and print it in radians, using what you learned in 
 
 int main() {
     const double pi = 3.14159265358979;
-    double heading_deg;
+    double heading_deg = 0.0;
     std::cout << "Heading (degrees): ";
     std::cin >> heading_deg;
     std::cout << "In radians: " << heading_deg * pi / 180.0 << "\n";
@@ -290,7 +290,7 @@ Ask for the battery voltage first, then the robot's full name, and print both on
 #include <string>
 
 int main() {
-    double battery_volts;
+    double battery_volts = 0.0;
     std::string robot_name;
     std::cout << "Battery (V): ";
     std::cin >> battery_volts;
@@ -308,7 +308,7 @@ Without `std::ws`, the Enter after the voltage would be read as an empty name.
 This program is given the input `3 metres`. Without running it, say what it prints. Then run it with a "Typed in" box of your own to check.
 
 ```cpp
-double distance;
+double distance = 0.0;
 std::string unit;
 std::cin >> distance >> unit;
 std::cout << distance << " in " << unit << "\n";

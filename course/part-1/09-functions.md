@@ -321,7 +321,7 @@ bool battery_ok(double volts) {
 }
 
 int main() {
-    double volts;
+    double volts = 0.0;
     std::cin >> volts;
     if (battery_ok(volts)) {
         std::cout << "Ready\n";

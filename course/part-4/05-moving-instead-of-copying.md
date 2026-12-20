@@ -73,7 +73,7 @@ moved it in: copies 1, moves 1, a holds 0 bytes
 
 Three different things happened.
 
-**Returning from `grab` cost nothing.** No copy and no move: C++ made `f` directly in the place where `a` lives. This is called **copy elision**, and compilers do it whenever a function returns a local variable by value. So return large values by value without a second thought; lesson 2.5's advice was safe.
+**Returning from `grab` cost nothing.** No copy and no move: C++ made `f` directly in the place where `a` lives. This is called **copy elision**. Compilers do it in nearly every case where a function returns a local variable by value, and where they cannot, the rules say the returned variable is moved, not copied. So return large values by value without a second thought; lesson 2.5's advice was safe.
 
 **`push_back(a)` copied.** `a` is a named variable that could still be used afterwards, so C++ must leave it as it was, and the recording gets its own copy of all 921,600 bytes.
 

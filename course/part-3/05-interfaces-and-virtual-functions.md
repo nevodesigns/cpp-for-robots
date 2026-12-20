@@ -347,7 +347,7 @@ double nearest(const DistanceSensor& a, const DistanceSensor& b) {
 }
 ```
 
-`nearest(sonar, bumper)` gives 0.35. It only uses what the interface promises, `distance_m()`, so any two kinds work, including two of the same kind or a fake.
+With the lesson's two sensors, `nearest(sonar, bumper)` gives 0.35 (`bumper` is the infrared sensor there). It only uses what the interface promises, `distance_m()`, so any two kinds work, including two of the same kind or a fake.
 :::
 :::
 

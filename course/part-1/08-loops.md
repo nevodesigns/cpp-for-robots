@@ -111,8 +111,8 @@ Lesson 1.7 asked again once after bad input. A loop can keep asking. `do` ... `w
 #include <iostream>
 
 int main() {
-    double target_m;
-    bool good;
+    double target_m = 0.0;
+    bool good = false;
     do {
         std::cout << "Distance to drive (m): ";
         std::cin >> target_m;
@@ -212,7 +212,7 @@ int main() {
 #include <iostream>
 
 int main() {
-    double reading;
+    double reading = 0.0;
     int n = 0;
     bool found = false;
     while (std::cin >> reading) {

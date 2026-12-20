@@ -177,7 +177,7 @@ the program carries on
 
 Each `try` block is watched. When something inside it throws, the rest of the block is skipped, and the `catch` whose type matches runs; then the program carries on after it. These are the three errors lessons 2.1, 2.2 and 3.2 left uncaught, now handled.
 
-- Catch by `const &`, as here. Catching by value copies the error and can lose part of it (lesson 3.5's slicing).
+- Catch by `const &`, as here. Catching by value copies the error and can lose part of it: the copy is only the base part, as lesson 3.5 warned for sensors passed by value. This is called **slicing**.
 - `e.what()` gives the error's message. The standard library's messages are short and written for programmers (`stod` says only which function failed), so when the error reaches a person, add what *you* know: which file, which line, which setting.
 
 ## Which errors there are

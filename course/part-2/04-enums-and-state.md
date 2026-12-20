@@ -280,9 +280,14 @@ double turn_degrees(Direction d) {
 }
 
 int main() {
-    std::cout << turn_degrees(Direction::Left) << " " << turn_degrees(Direction::Right) << "\n";
+    for (Direction d : {Direction::Forward, Direction::Back, Direction::Left, Direction::Right}) {
+        std::cout << turn_degrees(d) << " ";
+    }
+    std::cout << "\n";
 }
 ```
+
+It prints `0 180 90 -90`.
 :::
 :::
 

@@ -143,7 +143,7 @@ A vector can grow. `push_back` adds an element at the end. Here the readings com
 
 int main() {
     std::vector<double> readings;          // empty to start with
-    double r;
+    double r = 0.0;
     while (std::cin >> r) {
         readings.push_back(r);
     }
@@ -339,7 +339,7 @@ Read readings from the input into a vector until it runs out. Print the furthest
 
 int main() {
     std::vector<double> readings;
-    double r;
+    double r = 0.0;
     while (std::cin >> r) {
         readings.push_back(r);
     }

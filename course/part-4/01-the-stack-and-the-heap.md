@@ -156,17 +156,17 @@ A vector's block on the heap has room for a certain number of elements, its **ca
 int main() {
     std::vector<double> scan;
     std::size_t last = scan.capacity();
-    int moves = 0;
+    int blocks = 0;
     std::cout << "capacity:";
     for (int i = 0; i < 360; ++i) {
         scan.push_back(1.0);
         if (scan.capacity() != last) {
             last = scan.capacity();
-            ++moves;
+            ++blocks;
             std::cout << " " << last;
         }
     }
-    std::cout << "\n" << moves << " times the readings moved to a bigger block\n";
+    std::cout << "\n" << blocks << " times it asked for a new block\n";
 
     std::vector<double> ready;
     ready.reserve(360);               // ask for room for 360, once, before the loop
@@ -180,11 +180,11 @@ int main() {
 
 ```output
 capacity: 1 2 4 8 16 32 64 128 256 512
-10 times the readings moved to a bigger block
+10 times it asked for a new block
 with reserve: capacity 360 before, 360 after
 ```
 
-Without help, this vector asked for memory ten times, doubling each time, and moved all its readings each time. (Doubling is what GCC's library does; the C++ rules only promise that `push_back` is fast on average.) `reserve(360)` asks for room for 360 once, so filling it never moves anything.
+Without help, this vector asked for memory ten times, doubling each time, and every time after the first it moved all its readings into the new block. (Doubling is what GCC's library does; the C++ rules only promise that `push_back` is fast on average.) `reserve(360)` asks for room for 360 once, so filling it never moves anything.
 
 This matters on a robot. A control loop that runs a thousand times a second must take about the same time every time; a loop that sometimes stops to ask for memory and move data does not. The rule in robot code is: **ask for memory before the loop starts, not inside it.** Make your vectors and `reserve` them at start-up; inside the loop, fill them and `clear()` them. `clear()` removes the elements but keeps the capacity, so the next tick reuses the same block.
 

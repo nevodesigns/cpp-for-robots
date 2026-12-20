@@ -95,7 +95,7 @@ distance: 1.2
 int main() {
     const double stop_m = 0.5;
     const double slow_m = 1.5;
-    double obstacle_m;
+    double obstacle_m = 0.0;
     std::cout << "Distance to the wall (m): ";
     std::cin >> obstacle_m;
     std::cout << "\n";
@@ -212,7 +212,7 @@ When one value picks between several fixed cases, `switch` says it more plainly 
 #include <iostream>
 
 int main() {
-    char command;
+    char command = ' ';
     std::cin >> command;
     switch (command) {
         case 'f':
@@ -277,7 +277,7 @@ Lesson 1.6 ended with a problem: if the operator types `five`, `std::cin` fails,
 #include <iostream>
 
 int main() {
-    double target_m;
+    double target_m = 0.0;
     std::cout << "Distance to drive (m): ";
     std::cin >> target_m;
     if (std::cin.fail()) {
@@ -330,7 +330,7 @@ Write the stop, slow or drive program yourself without looking, with stop at 0.4
 int main() {
     const double stop_m = 0.4;
     const double slow_m = 1.2;
-    double obstacle_m;
+    double obstacle_m = 0.0;
     std::cin >> obstacle_m;
     if (obstacle_m <= stop_m) {
         std::cout << "Stop\n";
@@ -354,7 +354,7 @@ Read a battery voltage. Print `Full` above 12.4 V, `OK` from 11.5 V up to 12.4 V
 #include <iostream>
 
 int main() {
-    double volts;
+    double volts = 0.0;
     std::cin >> volts;
     if (volts > 12.4) {
         std::cout << "Full\n";
@@ -380,8 +380,8 @@ Read three values: the obstacle distance, the battery voltage, and whether the e
 #include <iostream>
 
 int main() {
-    double obstacle_m, volts;
-    int estop;
+    double obstacle_m = 0.0, volts = 0.0;
+    int estop = 0;
     std::cin >> obstacle_m >> volts >> estop;
     if (obstacle_m > 0.5 && volts > 11.0 && estop == 0) {
         std::cout << "Drive\n";

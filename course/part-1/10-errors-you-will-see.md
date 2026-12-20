@@ -265,11 +265,11 @@ This program is meant to add up the legs of a route. The operator types how many
 #include <iostream>
 
 int main() {
-    int legs;
+    int legs = 0;
     std::cin >> legs;
     double total_m = 0.0;
     for (int i = 1; i < legs; ++i) {
-        double leg_m;
+        double leg_m = 0.0;
         std::cin >> leg_m;
         total_m += leg_m;
     }
@@ -296,11 +296,11 @@ No error, no warning, wrong answer. Here is how to find a bug like this.
 #include <iostream>
 
 int main() {
-    int legs;
+    int legs = 0;
     std::cin >> legs;
     double total_m = 0.0;
     for (int i = 1; i < legs; ++i) {
-        double leg_m;
+        double leg_m = 0.0;
         std::cin >> leg_m;
         total_m += leg_m;
         std::cout << "debug: i = " << i << ", leg = " << leg_m << ", total = " << total_m << "\n";
@@ -387,7 +387,7 @@ It prints 0.5 and 0. Whether 0 is the right answer for "no time has passed" depe
 This should print how many of the readings are closer than 1 m. For `0.4 1.2 0.8 1.0 2.5` the answer is 2. It prints 3. Find the bug by adding debug lines, then fix it.
 
 ```cpp
-double r;
+double r = 0.0;
 int close = 0;
 while (std::cin >> r) {
     if (r <= 1.0) {
@@ -447,7 +447,7 @@ int main() {
 
     double x = 0.0, y = 0.0, total_m = 0.0;
     for (int i = 1; i <= count; ++i) {
-        double tx, ty;
+        double tx = 0.0, ty = 0.0;
         std::cin >> tx >> ty;
         double leg_m = distance_to(x, y, tx, ty);
         std::cout << "Leg " << i << ": " << leg_m << " m at "

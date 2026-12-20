@@ -35,7 +35,7 @@ size: 5
 int main() {
     std::deque<double> window;
     const std::size_t size = 5;
-    double r;
+    double r = 0.0;
     while (std::cin >> r) {
         window.push_back(r);
         if (window.size() > size) {
