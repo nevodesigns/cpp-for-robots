@@ -364,6 +364,7 @@ In real life the person is asked by watching a replay of the robot's drive and s
 The last lines drive each clone on a second track, 17.34 m round, with different bends, which no example came from. The straight-line clone and the clone after DAgger both go round, 3.43 and 3.44 laps. The clone with inverse ranges, fitted only to the person's examples, hits the wall after 9.70 s. A policy that sees only its surroundings, the lidar, and not a map of one track, can carry over to another track if its examples cover the situations the new track brings. That is what **generalisation** means for a robot: not remembering the examples, but behaving well where there were none.
 
 ::: scene clone
+:::
 
 The demo replays the runs recorded from the C++: the person, the two clones, the clone after one and after three rounds of DAgger, and three clones on the new track. Watch the clone with inverse ranges come out of the bend at the top.
 

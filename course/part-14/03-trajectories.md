@@ -355,6 +355,7 @@ For a straight line, plan the **tool's** motion and let IK find the joints. Each
 The table at the end of the output is the cost. At 0.5 m/s, the line needs a joint at 1.48 rad/s and an acceleration of 3.82 rad/s², beyond the limits. The tool's speed along a line says nothing directly about the joints: as the tool passes nearer the base, the base must turn faster for the same tool speed. Slowed to 0.3 m/s, the joints keep within the limits, and the move takes 2.37 s, against 1.89 s for the trapezoid in joint space. A straight line is slower, needs IK at every point (and IK can fail), and can pass through a singularity, where the joint speeds needed grow without bound (task 2).
 
 ::: scene traj
+:::
 
 ## Via points
 

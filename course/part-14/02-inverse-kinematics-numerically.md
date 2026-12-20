@@ -328,6 +328,7 @@ And out of reach: (0.8, 0, 0.1) is further than the arm can stretch. No method c
 The damping is a trade. Too small, and it behaves like Newton's method near singularities; too large, and every step is short, and it takes many of them. Task 1 measures it.
 
 ::: scene ik3d
+:::
 
 ## More than one answer
 

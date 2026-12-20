@@ -309,6 +309,7 @@ The arm's weight is not a surprise: the program knows the masses and the angles,
 Feed-forward is only as good as its model. The model has no box in it, so once the gripper closes, the PD is back to holding the box's weight alone, by sagging: 6.54 mm, to the end. That is the sag the box's own holding torque makes, 10.18 − 7.49 = 2.69 N m at the shoulder and 3.87 − 2.49 = 1.38 N m at the elbow, each divided by `Kp`. The cure is either to tell the model (task 3), or to keep an integral as well to learn what the model got wrong (task 2). Real arm controllers ask for the mass and centre of the gripper and of what it carries for exactly this reason.
 
 ::: scene jointctl
+:::
 
 The demo runs the same simulation. Choose the controller, the box's mass and `Kp` (`Kd` rises with it to keep the damping the same), then play the run: the dashed arm is where the plan says, the solid one where the arm is, and the bars are each joint's torque against its 20 N m limit. Make the box 3 kg.
 

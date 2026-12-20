@@ -338,6 +338,7 @@ Yes, and the reason is a trade-off that LQR's weights make plain. After a shove 
 The motors' limit is the other hard edge. No controller can push more than 10 N, and the further the body leans, the more force it takes to catch it. Task 3 finds the biggest lean each limit can recover from.
 
 ::: scene balance
+:::
 
 The demo runs `balance.cpp`'s simulation on the page, with the gains worked out by the same Riccati iteration. Try PD on the tilt and watch the position graph; give LQR a 20 N shove with each of the four "how far it may stray" settings; start it at 30°.
 

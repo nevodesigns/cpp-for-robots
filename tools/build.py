@@ -223,6 +223,9 @@ def render(md, page):
                 name = head.split()[1] if len(head.split()) > 1 else ""
                 params = {}
                 for ln in body:
+                    if ln.strip() and not re.match(r"^\s*\w+\s*:\s*-?[\d.]+\s*$", ln):
+                        sys.exit("scene %s holds a line that is not a setting (is its closing ::: missing?): %s"
+                                 % (name, ln.strip()[:60]))
                     if ":" in ln:
                         k, _, v = ln.partition(":")
                         try:

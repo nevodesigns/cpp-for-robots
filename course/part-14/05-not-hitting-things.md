@@ -515,6 +515,7 @@ RRT-Connect meets after 60, 286 and 177 random samples for seeds 1, 2 and 3, wit
 None of the paths is the shortest. RRT-Connect stops at the first path it finds. Planners that keep improving it, such as RRT*, get closer to the shortest the longer they run; in practice, a quick path, shortcut and smoothed, is what most arms use.
 
 ::: scene cspace
+:::
 
 The demo runs A* on the same slice, in the same order, and replays the RRT-Connect trees recorded from the program. Watch A* fill in the slice from the start, and the two trees grow towards each other. In 3D the trees are drawn by where their poses put the tool, the start's tree and the goal's in two colours.
 

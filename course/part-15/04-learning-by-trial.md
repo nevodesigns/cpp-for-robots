@@ -432,6 +432,7 @@ The gains they found are not LQR's. Seed 1 ends at (−81.82, −81.28, −398.4
 Then the cost. LQR needed a model and no episodes. The large-population search needed 16,000 episodes per seed. On a real balancer, 10 s each, that is 44 hours of a robot falling over, and it would need to be picked up and set going 16,000 times. That is why learning by trial is done in **simulation**, which raises the question the last part of this lesson answers: does what was learned in the simulation still work on the robot?
 
 ::: scene trial
+:::
 
 The demo replays the search with 100 a generation, seed 1. Each dot is a member of the chosen generation, drawn by its tilt gain and position gain (two of its four), green if it stood up from all four starts and red if it fell. Watch the first generation: a wide cloud, nearly all red. By generation 5 the cloud has moved and shrunk, all green, and from there it creeps towards the score of LQR, marked by the circle. The robot on the left runs the generation's mean, or the other gains from this lesson, live in your browser.
 

@@ -934,6 +934,7 @@ The camera gave 19 200 points, one for every pixel. RANSAC put 16 831 of them on
 All four poses were reachable and clear. The approach was a straight joint-space move; the carry was not, since the straight move would take the box through the crate, so RRT-Connect found a way in 4 pieces after shortcutting. The whole task took 13.37 s, and the box ended 0.3 mm and 0.3° from the mark (its yaw prints as −90.3°: the same as 90°, for a box). The error at the mark is the error of the measurement: the arm put the box exactly where it meant to, and where it meant to was where it thought the box was.
 
 ::: scene pick
+:::
 
 The demo replays this run and three others from the program: the box turned −60°, the box against the crate, and the box out of reach (tasks 1 to 3). It shows the camera's points first, coloured by what they were found to be, then the arm carrying out the steps.
 

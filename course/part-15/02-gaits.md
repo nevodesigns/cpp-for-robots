@@ -257,6 +257,7 @@ bound  0.50  0.8 m/s 0.160 m   2 to 2           0.0%       -33.0 cm     6.09 rad
 The IK error, 0.000 mm, shows the angles put every foot where it was meant to go.
 
 ::: scene gait
+:::
 
 The demo walks the robot through each gait, slowed so the trot and bound can be followed. Filled feet are on the ground; the shaded shape is the support polygon, red when the centre of mass is outside it. The footfall diagram on the right is the gait's timetable: watch how the walk's bars overlap at duty 0.85 and not at 0.75, and how the trot's diagonal pairs swap. (The robot here moves exactly as planned. A real trotting robot would have to balance as the next section describes, or it would tip over its diagonal.)
 

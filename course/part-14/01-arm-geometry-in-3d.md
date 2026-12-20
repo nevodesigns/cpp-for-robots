@@ -185,6 +185,7 @@ With every joint at zero, the positions just add up the table: the tool is 1.15 
 The tool's **rotation** is a 3 by 3 matrix, and its columns are the tool frame's three axes, written in the base frame (lesson 7.2). The z column, `(0, 0, −1)`, says the gripper points straight down: the shoulder (40°), elbow (100°) and wrist (40°) all tip about the same horizontal axis, and 40 + 100 + 40 = 180°, upside down. The x column says which way the fingers' gap is turned: at −150°, the base's 30° plus the half turn the arm made going over.
 
 ::: scene arm3d
+:::
 
 ## The wrist
 
