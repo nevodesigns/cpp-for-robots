@@ -379,7 +379,7 @@ Lesson 15.4 meets a different way of finding such controllers, by trying and sco
 
 ## Tasks
 
-::: task 1 More time on the ground
+::: task 2 More time on the ground
 Run the walk with duty factors 0.8, 0.85 and 0.9. How do the worst margin and the joint speeds change?
 
 ::: solution
@@ -392,7 +392,7 @@ More time on the ground buys a wider margin, a little at a time, and costs much 
 :::
 :::
 
-::: task 2 The other order
+::: task 3 The other order
 Swap the phases of the front legs, LF 0.75 and RF 0.25, so the order becomes LH, RF, RH, LF: each hind leg is followed by the front leg on the *other* side, the **diagonal sequence**. Run it at duty 0.75 and 0.85.
 
 ::: solution
@@ -412,7 +412,7 @@ Walk at duty 0.75 at 0.3, 0.4 and 0.6 m/s with the 1.2 s period. Check whether e
 :::
 :::
 
-::: task 4 A taller walker
+::: task 2 A taller walker
 Work out ω, the capture point for 0.5 m/s, and how much faster the body goes each 0.25 s step with the foot under it, for a centre of mass at 0.3, 0.6 and 1.0 m.
 
 ::: solution
@@ -425,7 +425,7 @@ A taller walker falls more slowly, as the taller balancer of 15.1's task 1 did, 
 :::
 :::
 
-::: task 5 Harder shoves
+::: task 4 Harder shoves
 Shove the walker keeping 0.4 m/s by 1.0 and by 2.0 m/s instead of 0.4. How long is the step that catches it?
 
 ::: solution

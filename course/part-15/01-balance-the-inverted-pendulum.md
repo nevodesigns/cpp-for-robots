@@ -477,7 +477,7 @@ LQR treats the 10 N limit as something to stay away from, not something it plans
 
 ## Tasks
 
-::: task 1 Brooms and pencils
+::: task 2 Brooms and pencils
 A broom balances on your hand far more easily than a pencil. Give the body its centre at 0.1, 0.4 and 0.8 m (a rod twice as long, so `inertia` = `body × (2 centre)² / 12`) and find how fast a small tilt grows, and how long the uncontrolled fall from 1° takes.
 
 ::: solution
@@ -491,7 +491,7 @@ Each doubling of the height makes the growth about √2 times slower (for a rod,
 :::
 :::
 
-::: task 2 How much does home matter?
+::: task 3 How much does home matter?
 Design LQR with "may stray" of 0.05, 1 and 5 m instead of 0.2 m. For each, print the gains, find the biggest shove it survives, and how far it goes from home when started at 5°.
 
 ::: solution
@@ -519,7 +519,7 @@ Twice the force, about twice the tilt and twice the shove at first, then less th
 :::
 :::
 
-::: task 4 Slower controllers
+::: task 3 Slower controllers
 Run the controller every 20, 50 and 100 ms instead of every 10, with gains designed for each rate (discretise with that `dt`). Then run the 100 Hz gains at those rates.
 
 ::: solution
@@ -533,7 +533,7 @@ Designed for its rate, LQR holds the robot up even deciding only ten times a sec
 :::
 :::
 
-::: task 5 Tuning the filter
+::: task 3 Tuning the filter
 Run `sense.cpp` with `alpha` 0.9, 0.95, 0.99, 0.995 and 0.999.
 
 ::: solution
@@ -541,7 +541,7 @@ Run `sense.cpp` with `alpha` 0.9, 0.95, 0.99, 0.995 and 0.999.
 :::
 :::
 
-::: task 6 Driving
+::: task 4 Driving
 Make the robot drive: from 1 s, give the controller the state relative to a point moving at speed `v`, that is `(x − v (t − 1), speed − v, tilt, rate)`. Try 0.3, 1 and 2 m/s. Where does it go first? Then ramp the speed up to 2 m/s at 1 m/s² instead of jumping to it.
 
 ::: solution
