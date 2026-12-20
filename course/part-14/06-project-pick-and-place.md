@@ -42,7 +42,7 @@ The program knows the table and the crate, as a robot cell's planning model usua
 
 A **depth camera** measures, for every pixel, how far away the thing it sees is. Some project a pattern and see how it is distorted; some time a flash of light. Either way, each pixel's depth along its ray gives a point in space: a **point cloud**.
 
-Here the camera is simulated. It hangs 1 m above the table at (0.40, 0), looking straight down, 160 by 120 pixels with a focal length of 150 pixels (lesson 7.4's pinhole camera), so it sees 56° by 44°. For each pixel the program follows the ray through its centre, finds the first box the ray meets, and adds noise of 2 mm, the size a good depth camera gives at a metre. To meet a box, it uses the **slab method**: between the two planes of each pair of opposite sides, the ray is inside for one interval of its length; it is in the box where all three intervals overlap, and it meets the box where they start to. The box to pick is turned, so the ray is first moved into the box's own frame, where its sides are along the axes.
+Here the camera is simulated. It hangs 1 m above the table at (0.40, 0), looking straight down, 160 by 120 pixels with a focal length of 150 pixels, so it sees 56° by 44°. That is the **pinhole** model of a camera: the ray through a pixel u pixels right of the image's centre goes u / 150 to the right for every 1 it goes ahead. For each pixel the program follows the ray through its centre, finds the first box the ray meets, and adds noise of 2 mm, the size a good depth camera gives at a metre. To meet a box, it uses the **slab method**: between the two planes of each pair of opposite sides, the ray is inside for one interval of its length; it is in the box where all three intervals overlap, and it meets the box where they start to. The box to pick is turned, so the ray is first moved into the box's own frame, where its sides are along the axes.
 
 The noise comes from the course's portable `Random` (lesson 14.5), through the **Box-Muller** method, which turns two uniform numbers into one with a normal distribution, so that every computer makes the same cloud.
 
@@ -1035,6 +1035,7 @@ Why: In this simulation the arm is perfect; the measurement is not.
 |---|---|
 | Depth camera | A camera that measures how far away each pixel's point is. |
 | Point cloud | The points a depth camera's pixels give. |
+| Pinhole model | A camera as a point that every pixel's ray passes through; the focal length, in pixels, sets how far the rays spread. |
 | Slab method | Finding where a ray meets a box from the intervals between its pairs of sides. |
 | Box-Muller method | Turning two uniform random numbers into a normally distributed one. |
 | RANSAC | Fitting a model to random small samples and keeping the one most points agree with. |
