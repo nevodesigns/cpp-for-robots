@@ -51,7 +51,7 @@ In this lesson's first trip, to the far corner of room A, BFS's path and the sho
 
 The fix is to change one thing: take out of the frontier not the oldest cell, but the one **nearest the start in metres**, so far. Each cell keeps `best`, the shortest distance found to it so far. Expanding a cell offers each neighbour a way in: `best[current] + step cost`. If that beats the neighbour's `best`, it is the new best, its came-from link points here, and it goes into the frontier with that distance.
 
-Why is the answer shortest? When a cell comes out of the frontier, every cell still in the frontier is at least as far from the start, and steps never cost less than nothing, so no way round through them can arrive shorter. Its `best` is final. So the first time the goal comes out, its distance is the shortest there is. This is **Dijkstra's algorithm**, published by Edsger Dijkstra in 1959.
+Why is the answer shortest? When a cell comes out of the frontier, every cell still in the frontier is at least as far from the start, and steps never cost less than nothing, so no way round through them can arrive shorter. Its `best` is final. So the first time the goal comes out, its distance is the shortest there is. This is **Dijkstra's algorithm**, which Edsger Dijkstra worked out in 1956 and published in 1959.
 
 ## A priority queue
 
