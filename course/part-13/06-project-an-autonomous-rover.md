@@ -776,7 +776,7 @@ So this project's rover is smaller, 0.3 m across. On a costmap grown by its own 
 
 A first version used lesson 12.6's dynamic window, unchanged, as the controller. On the whole trip, with nobody about and no safety layer, it took 39.6 s to cover the 9.88 m path at 0.5 m/s, most of the extra time spent creeping and turning back and forth by the shelf. In a 50 cm passage almost every arc it tries runs into a wall within its 1.5 s look ahead, and when it stands still every turn scores the same, because turning on the spot does not change where the robot ends up.
 
-Pure pursuit follows the path closely, and the path was planned with the walls in mind, so it gets through. Three rules from ROS 2's Regulated Pure Pursuit make it drivable:
+Pure pursuit follows the path closely, and the path was planned with the walls in mind, so it gets through. Three rules from ROS 2's Regulated Pure Pursuit, and the motors' limits, make it drivable:
 
 - On a curve tighter than 0.9 m in radius it slows down in proportion, so it does not overshoot.
 - If the point it steers for is more than 0.8 rad to one side, it stops and turns on the spot first.
@@ -1591,12 +1591,12 @@ Why: Turning rate over speed is the curve's curvature (lessons 8.1 and 9.5). Hal
 
 | Term | Meaning |
 |---|---|
-| footprint padding | growing the costmap for a robot a little bigger than the real one, to allow for the grid's coarseness |
-| replanning | planning again, here every second, with what the robot sees now |
-| Regulated Pure Pursuit | ROS 2's pure pursuit controller, which slows on tight curves and turns on the spot when far off |
-| approach check | a collision check that asks how soon the current command would touch something |
-| simulated time | time counted by the simulation, carried in message stamps, rather than read from a clock |
-| launch file | a script that starts several nodes together: `ros2 launch package file` |
-| Nav2 | ROS 2's navigation stack: planner, controller, smoother, collision monitor and the logic between them |
-| `slam_toolbox` | a ROS 2 package that builds a map while the robot drives, as in Part 11 |
-| `ros2_control` | ROS 2's framework for motor drivers; its `diff_drive_controller` turns `cmd_vel` into wheel speeds and publishes `odom` |
+| Footprint padding | Growing the costmap for a robot a little bigger than the real one, to allow for the grid's coarseness. |
+| Replanning | Planning again, here every second, with what the robot sees now. |
+| Regulated Pure Pursuit | ROS 2's pure pursuit controller, which slows on tight curves and turns on the spot when far off. |
+| Approach check | A collision check that asks how soon the current command would touch something. |
+| Simulated time | Time counted by the simulation, carried in message stamps, rather than read from a clock. |
+| Launch file | A script that starts several nodes together: `ros2 launch package file`. |
+| Nav2 | ROS 2's navigation stack: planner, controller, smoother, collision monitor and the logic between them. |
+| `slam_toolbox` | A ROS 2 package that builds a map while the robot drives, as in Part 11. |
+| `ros2_control` | ROS 2's framework for motor drivers; its `diff_drive_controller` turns `cmd_vel` into wheel speeds and publishes `odom`. |

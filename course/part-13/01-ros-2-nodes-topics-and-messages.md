@@ -332,7 +332,7 @@ That is the decoupling topics buy. The rest of the output is what they cost, and
 
 ### Queue depth: a slow subscriber
 
-A message is put in a queue for each subscriber, and taken out when that subscriber's node gets to run. A slow node finds several waiting. How many it may find is the queue's **depth**: when a message arrives to a full queue, the oldest is thrown away. The logger with depth 10 never had more than 5 waiting, and got all 41. The logger with depth 1 kept only the newest: on each turn it found one message, then got that cycle's own, and 24 of the 41 were lost.
+A message is put in a queue for each subscriber, and taken out when that subscriber's node gets to run. A slow node finds several waiting. How many it may find is the queue's **depth**: when a message arrives to a full queue, the oldest is thrown away. The logger with depth 10 never had more than 4 waiting, and got all 41. The logger with depth 1 kept only the newest: on each turn it found one message, then got that cycle's own, and 24 of the 41 were lost.
 
 Neither is wrong. For a speed command or a sensor reading the newest is what matters, and an old one is worse than none: a controller that works through 10 stale distance readings is driving on the past. Depth 1 to 10 is usual for such topics. For a log, every message counts, and a deep queue (or a faster logger) is right.
 

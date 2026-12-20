@@ -290,7 +290,7 @@ every digit: (-0.90289913563230839, -1.0758426080650947)
 every digit: (-0.90289913563230839, -1.0758426080650947)
 ```
 
-The same to the last bit. Here, with this compiler and these two maths libraries, that is all it took. But it is not a promise: `std::cos` and `std::sin` are not compiled here, they come ready-made from each system's maths library, and two libraries may round a hard case differently; another compiler, or another version, may order the same sums differently. Lesson 13.6 showed how one bit of difference can grow. So when a result must match between computers, compare with a tolerance (lesson 6.2), not digit for digit, and keep `-ffp-contract=off` for when you are hunting a difference. Here six digits agreed even with fusing on, and a micrometre is far below anything a wheel can measure.
+The same to the last bit. Here, with this compiler and these two maths libraries, that is all it took. But it is not a promise: `std::cos` and `std::sin` are not compiled here, they come ready-made from each system's maths library, and two libraries may round a hard case differently; another compiler, or another version, may order the same sums differently. Lesson 13.6 shows how one bit of difference can grow. So when a result must match between computers, compare with a tolerance (lesson 6.2), not digit for digit, and keep `-ffp-contract=off` for when you are hunting a difference. Here six digits agreed even with fusing on, and a micrometre is far below anything a wheel can measure.
 
 ## What does not change
 
