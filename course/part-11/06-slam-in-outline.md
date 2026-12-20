@@ -1,6 +1,6 @@
 title: SLAM, in outline
 minutes: 80
-robot: A robot in a new building has no map to find itself on (lesson 11.3), and no trustworthy poses to build a map from (lesson 11.4). Scan matching (lesson 11.5) drifts far more slowly than wheels, but it still drifts: once round a 20 by 12 m corridor, this lesson's robot is back at its start while believing it is 1.6 m away, and its map of the corridor bends. Then it recognises where it is. That one moment, a loop closure, says how wrong the whole lap was, and spreading the correction back along the path straightens the map. Building the map and finding the robot in it at the same time is called SLAM, and this is its outline.
+robot: A robot in a new building has no map to find itself on (lesson 11.3), and no trustworthy poses to build a map from (lesson 11.4). Scan matching (lesson 11.5) drifts far more slowly than wheels, but it still drifts: once round a 20 by 12 m corridor, this lesson's robot is back at its start while believing it is 1.5 m away, and its map of the corridor bends. Then it recognises where it is. That one moment, a loop closure, says how wrong the whole lap was, and spreading the correction back along the path straightens the map. Building the map and finding the robot in it at the same time is called SLAM, and this is its outline.
 can:
   - say what SLAM is, and why it is needed
   - describe a robot's path as a pose graph of poses and measured moves
@@ -56,7 +56,7 @@ The building is a corridor 2 m wide round a block of rooms, 20 by 12 m outside. 
 
 In long, plain corridors, scan matching is at its weakest (lesson 11.5, task 4), and turns are where a small error matters most. So in this program each measured move has errors of about 1 cm along and half that sideways, and each turn is measured 0.1 degrees too far to the left on average, give or take 0.3. These come from a random number generator, not from running lesson 11.5's matcher on simulated scans: that would make the program ten times slower, and this lesson is about what happens *after* the matching. The errors are of the size such a matcher makes here.
 
-A tenth of a degree per move adds up: by the end of the lap the heading is 12 degrees out, and the map bends. When the robot is back at its start, it believes it is 1.6 m away from it.
+A tenth of a degree per move adds up: by the end of the lap the heading is 12 degrees out, and the map bends. When the robot is back at its start, it believes it is 1.5 m away from it.
 
 ## Loop closure
 
@@ -362,7 +362,7 @@ the map after 10000 rounds:
 
 ## What real systems do
 
-Relaxation gets most of the way, slowly. Real back ends solve the same problem as a least-squares problem, like lesson 7.6's fitting but with thousands of unknowns: the poses that make the sum of squared disagreements smallest, each measurement **weighted** by how much it is trusted (a sideways error of 0.5 cm counts more than an along-track error of 1 cm, and both are compared with angles in the right proportion). They use the Gauss-Newton method, which solves for a correction to every pose at once and repeats a few times. I ran that on this program's graph as a check: in 20 steps it reaches 21 cm mean and 45 cm worst, against relaxation's 33 and 61 after 10,000 rounds. The libraries that do this are g2o, Ceres and GTSAM; slam_toolbox uses Ceres.
+Relaxation gets most of the way, slowly. Real back ends solve the same problem as a least-squares problem, like lesson 7.6's fitting but with thousands of unknowns: the poses that make the sum of squared disagreements smallest, each measurement **weighted** by how much it is trusted (a sideways error of 0.5 cm counts more than an along-track error of 1 cm, and both are compared with angles in the right proportion). They use the Gauss-Newton method, which solves for a correction to every pose at once and repeats a few times. Run on this program's graph as a check, Gauss-Newton reaches 21 cm mean and 45 cm worst in 20 steps, against relaxation's 33 and 61 after 10,000 rounds. The libraries that do this are g2o, Ceres and GTSAM; slam_toolbox uses Ceres.
 
 Real systems also differ in the front end. Cartographer matches each scan not with the previous scan but with a small local map, a **submap** built from the last few dozen scans, which is steadier; and it searches for loop closures continuously, in the background, against all the old submaps.
 

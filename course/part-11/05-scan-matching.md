@@ -78,7 +78,7 @@ Where it starts matters. From a guess close to the truth, the nearest points are
 
 ## Two things that make it work
 
-My first version of this program did exactly the four steps above. It found a 10-degree turn as 9.70 degrees, and over the lap below it ended 47 cm out: better than the wheels' 60, and far worse than it should be. Two causes, and two fixes.
+A first version of this program did exactly the four steps above. It found a 10-degree turn as 9.70 degrees, and over the lap below it ended 47 cm out: better than the wheels' 60, and far worse than it should be. Two causes, and two fixes.
 
 **The beams hit different spots.** With one beam a degree, points on a wall 4 m away are 7 cm apart, and after the robot moves, the second scan's beams hit the wall between the first scan's points, not on them. So even the perfect move leaves gaps of up to 3.5 cm to the nearest point, and they do not cancel out: they pull the answer off. The fix is to pair each point not with the nearest *point* of the first scan, but with the nearest point on its **outline**: the lines joining neighbouring points that are less than 20 cm apart, and so probably on the same surface. A point on a wall then pairs with a spot on the wall itself.
 
@@ -350,7 +350,7 @@ It is not perfect, and over a long run it would not stay at 1.5 cm. Each match h
 
 ## When it fails
 
-- **A bad starting guess.** With this room and these two scans, ICP finds the right answer from heading guesses between about 20 degrees too little and 45 too much, and from guesses 30 to 40 cm out. Beyond that it settles on a wrong answer (task 3). A robot that is picked up and carried has no good guess; that is lesson 11.3's job.
+- **A bad starting guess.** With this room and these two scans, ICP finds the right answer from starting headings between about -20 and 45 degrees (the true turn is 10), and from guesses up to 30 cm too far, though not 40. Beyond that it settles on a wrong answer (task 3). A robot that is picked up and carried has no good guess; that is lesson 11.3's job.
 - **Nothing to fix a direction.** In a long, plain corridor, the walls look the same wherever you are along it. ICP finds the sideways position and heading perfectly, and keeps whatever along-the-corridor guess it was given, with a perfect mean gap. This failure does not announce itself (task 4).
 - **Things that move.** A person walking past shows up in one scan in one place and in the next somewhere else. The 30 cm limit and the edge rule throw some of those points out; a crowd can still drag the answer.
 - **Too little overlap.** Turn too far, or move too fast, between scans, and they share too little to match. Scan often.
